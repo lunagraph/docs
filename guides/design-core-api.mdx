@@ -1,0 +1,475 @@
+---
+title: "Design Core API"
+description: "Send a website and its code. Get back new pages that match the brand."
+hidden: true
+---
+
+There are 2 parts:
+
+- A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website.
+- A **design run** uses the Core to make one new page. Start as many as you want.
+
+**Design Core calls**
+
+| Call | You send | You get back | Paid |
+| --- | --- | --- | --- |
+| [Build](#build-a-core) | Website address and code | A Core | Yes |
+| [Check if it's ready](#check-if-the-core-is-ready) | The run ID | The status and version | Free |
+| [Get the catalog](#get-the-catalog) | The run ID | Colors, fonts, sections and pictures | Free |
+| [Edit](#edit-a-core) | Corrections or new rules | A new version of the Core | Free |
+| [List the versions](#list-the-versions) | The Core ID | Every version of the Core | Free |
+
+**Design run calls**
+
+| Call | You send | You get back | Paid |
+| --- | --- | --- | --- |
+| [Start](#start-a-design-run) | A brief for the page, and the code | A design ID | Yes |
+| [Get the page](#get-the-page) | The design ID | A git patch and 2 screenshots | Free |
+
+<Note>
+  This API is in staging. Replies can gain new fields, so ignore any you don't know.
+</Note>
+
+## Before you start
+
+<Steps>
+  <Step title="Get your key">
+    Every call sends these 2 lines, called headers:
+
+    ```text wrap
+    Authorization: Bearer dc_your_key
+    X-Customer-Id: acme
+    ```
+
+    - **`Authorization`** is your key. We give it to you, and it's the same for all your customers.
+    - **`X-Customer-Id`** says which customer the call is for. Make up a short name for each one, such as `acme`, and use it every time. Use only letters, digits, hyphens and underscores. A call for `acme` can only see Acme's Cores and pages.
+
+    <Warning>
+      Keep the key secret, like a password. Anyone who has it can spend your budget. Don't put it in your website's code or in git.
+    </Warning>
+  </Step>
+  <Step title="Pack the code">
+    Run this in the folder that holds the website's code.
+
+    ```bash wrap
+    git archive --format=tar.gz --output=site.tar.gz HEAD
+    git rev-parse HEAD
+    ```
+
+    - The first line packs the code into one file, `site.tar.gz`. It includes only committed work.
+    - The second line prints the commit ID, git's name for that exact version of the code. It looks like `a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2`. You send it as `commit`.
+
+    The upload limit is 12 MB. Leave out passwords, keys and personal data.
+  </Step>
+</Steps>
+
+### Read the examples
+
+Each example shows the same call in 2 ways. **API call** is what gets sent. **cURL** is a command you can paste into a terminal. **Reply** is what comes back. Some replies are shortened here.
+
+The IDs in the examples are made up. Swap in the ones from your own replies:
+
+| In the examples | What it is | Where you get it |
+| --- | --- | --- |
+| `11111111-…` | `run_id` | The reply to Build a Core |
+| `22222222-…` | `design_core_id` | The reply to Build a Core |
+| `33333333-…` | `version` | The status reply when the Core is ready |
+| `44444444-…` | `design_id` | The reply to Start a design run |
+
+## Design Core
+
+### Build a Core
+
+`POST /v1/design-cores`
+
+This sends the website and its code to Lunagraph, which starts building the Core.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Idempotency-Key: acme-build-1
+Content-Type: multipart/form-data
+
+repository: acme/website
+commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+site_url: https://www.acme.com/
+snapshot: (the site.tar.gz file)
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Idempotency-Key: acme-build-1" \
+  -F repository=acme/website \
+  -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
+  -F site_url=https://www.acme.com/ \
+  -F snapshot=@site.tar.gz
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "run_id": "11111111-1111-7111-8111-111111111111",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "queued",
+  "poll": "/v1/design-cores/11111111-1111-7111-8111-111111111111",
+  "made_by": "build",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+}
+```
+
+| You send | What it is |
+| --- | --- |
+| `Idempotency-Key` | A name you make up for this request. If you send it twice by accident, you pay once. |
+| `repository` | A name for the code, written as `owner/name`. It's only a label. We don't open your GitHub. |
+| `commit` | Which version of the code this is |
+| `site_url` | The live website. We take the pictures from here. |
+| `snapshot` | The code itself, from the file you packed |
+
+Keep the same `repository` name for the same website. A new name makes a separate Core.
+
+Save `run_id` and `design_core_id` from the reply.
+
+### Check if the Core is ready
+
+`GET /v1/design-cores/{run_id}`
+
+Call this every 10 seconds until `status` is `ready` or `failed`.
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "run_id": "11111111-1111-7111-8111-111111111111",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "ready",
+  "version": "33333333-3333-7333-8333-333333333333",
+  "catalog": "/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog"
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting to start |
+| `running` | In progress |
+| `ready` | Done |
+| `failed` | Stopped. `failure` says where. |
+
+Save `version`. You need it to edit the Core.
+
+### Get the catalog
+
+`GET /v1/design-cores/{run_id}/catalog`
+
+The catalog lists everything in the Core.
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "version": "33333333-3333-7333-8333-333333333333",
+  "colors": ["#ffffff", "#111111", "#4d90fe"],
+  "fonts": ["Inter"],
+  "items": [
+    {
+      "id": 3,
+      "name": "Pricing table",
+      "kind": "section",
+      "route": "/",
+      "preview": "/v1/design-cores/11111111-1111-7111-8111-111111111111/previews/3.png"
+    }
+  ],
+  "patterns": [
+    {
+      "name": "Three cards in a row",
+      "observations": "Used for features and plans.",
+      "example": 3,
+      "pages": [0]
+    }
+  ],
+  "guidance": ["Use one main button in each section."]
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `colors`, `fonts` | The brand's colors and fonts |
+| `items` | Pages, sections and components. Each has a `preview` path to its picture. |
+| `patterns` | Layouts the site repeats |
+| `guidance` | Rules for the brand, in plain sentences |
+
+You don't have to send any of this back. Every design run uses the newest version of the Core.
+
+### Edit a Core
+
+`POST /v1/design-cores/{design_core_id}/edits`
+
+Use this to correct the Core or add a rule. It's free and ready right away. `based_on` is the newest `version` of the Core.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Content-Type: application/json
+
+{
+  "based_on": "33333333-3333-7333-8333-333333333333",
+  "changes": [
+    { "add_guidance": "Write the company name as Acme, never ACME." }
+  ]
+}
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "based_on": "33333333-3333-7333-8333-333333333333",
+  "changes": [
+    { "add_guidance": "Write the company name as Acme, never ACME." }
+  ]
+}'
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "run_id": "55555555-5555-7555-8555-555555555555",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "ready",
+  "made_by": "edit",
+  "version": "66666666-6666-7666-8666-666666666666",
+  "based_on": "33333333-3333-7333-8333-333333333333"
+}
+```
+
+The reply has a new `run_id` and `version`. Use them from now on. `design_core_id` stays the same.
+
+| Change | Example |
+| --- | --- |
+| Add a rule | `{ "add_guidance": "Use sentence case." }` |
+| Remove a rule | `{ "remove_guidance": "Use sentence case." }` |
+| Rename an item | `{ "change": { "item": 3, "name": "Plans" } }` |
+| Remove an item | `{ "remove": { "item": 7 } }` |
+
+`item` is the item's `id` in the catalog. IDs can change between versions, so read the newest catalog first.
+
+### List the versions
+
+`GET /v1/design-cores/{design_core_id}/versions`
+
+Every version of a Core, newest first.
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "versions": [
+    { "version": "66666666-6666-7666-8666-666666666666", "run_id": "55555555-5555-7555-8555-555555555555", "made_by": "edit" },
+    { "version": "33333333-3333-7333-8333-333333333333", "run_id": "11111111-1111-7111-8111-111111111111", "made_by": "build" }
+  ]
+}
+```
+
+## Design run
+
+### Start a design run
+
+`POST /v1/design-cores/{design_core_id}/designs`
+
+You need a Core that is `ready`. Put your whole brief in `ask`: who the page is for, its goal, and the words, prices and links to use. Leave the layout to Lunagraph.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Idempotency-Key: acme-pricing-1
+Content-Type: multipart/form-data
+
+commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+snapshot: (the site.tar.gz file)
+route: /pricing
+ask: Make a pricing page.
+
+Who it is for: design leads at small startups who are comparing tools.
+Goal: get them to start a free trial.
+
+Heading: Choose a plan
+Subheading: Start free. Upgrade when your team grows.
+
+Plans:
+- Starter: free, 1 editor, 3 projects. Button: Start free, links to /signup
+- Pro: $20 per editor per month, unlimited projects. Button: Try Pro, links to /signup?plan=pro
+
+Questions to answer:
+- Can I cancel anytime? Yes, from the billing page.
+- Do viewers pay? No, viewers are free.
+
+Tone: friendly and direct. Do not mention competitors.
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Idempotency-Key: acme-pricing-1" \
+  -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
+  -F snapshot=@site.tar.gz \
+  -F route=/pricing \
+  --form-string 'ask=Make a pricing page.
+
+Who it is for: design leads at small startups who are comparing tools.
+Goal: get them to start a free trial.
+
+Heading: Choose a plan
+Subheading: Start free. Upgrade when your team grows.
+
+Plans:
+- Starter: free, 1 editor, 3 projects. Button: Start free, links to /signup
+- Pro: $20 per editor per month, unlimited projects. Button: Try Pro, links to /signup?plan=pro
+
+Questions to answer:
+- Can I cancel anytime? Yes, from the billing page.
+- Do viewers pay? No, viewers are free.
+
+Tone: friendly and direct. Do not mention competitors.'
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "design_id": "44444444-4444-7444-8444-444444444444",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "queued",
+  "poll": "/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+}
+```
+
+| You send | What it is |
+| --- | --- |
+| `commit`, `snapshot` | The code to add the page to, packed the same way as before |
+| `route` | The address of the new page on the website |
+| `ask` | The full brief, as plain text of up to 12,000 characters |
+| `use` | Optional. Up to 8 item IDs from the catalog to use as examples, such as `[3,7]`. If you leave it out, Lunagraph picks. |
+
+`ask` is text only, so you can't attach files or images. Lunagraph doesn't open links in it either. Paste in what matters from a doc or web page. The code you send is context too, including any images in it.
+
+Save `design_id` from the reply.
+
+### Get the page
+
+`GET /v1/design-cores/{design_core_id}/designs/{design_id}`
+
+Call this every 10 seconds until `status` is `ready` or `failed`.
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "design_id": "44444444-4444-7444-8444-444444444444",
+  "status": "ready",
+  "route": "/pricing",
+  "patch": "/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch",
+  "preview": "/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/preview.png",
+  "mobile": "/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/mobile.png"
+}
+```
+
+| Field | File |
+| --- | --- |
+| `patch` | The code for the page, as a git patch |
+| `preview` | Full-page desktop screenshot |
+| `mobile` | Full-page phone screenshot |
+
+To download a file, put `https://staging-core-api.lunagraph.com` in front of its path and send the same headers. This gets the patch:
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -o page.patch
+```
+</CodeGroup>
+
+For the screenshots, end the address with `/preview.png` or `/mobile.png` instead of `/patch`, and in cURL change the file name after `-o`.
+
+### Add the page to the website
+
+Run this in the website's folder, on the same version of the code you sent:
+
+```bash wrap
+git apply --check page.patch
+git apply page.patch
+```
+
+Review the code and the words before you publish. Lunagraph never writes to the customer's repo.
+
+<Accordion title="What the website needs">
+  - Next.js with the App Router
+  - A `package.json` in the main folder that installs with npm
+  - A `route` that doesn't exist yet. Changing an existing page isn't supported.
+</Accordion>
