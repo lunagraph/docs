@@ -16,7 +16,7 @@ There are 2 parts:
 | [Build](#build-a-core) | Website address and code | A Core | Yes |
 | [Check if it's ready](#check-if-the-core-is-ready) | The run ID | The status and version | Free |
 | [Get the catalog](#get-the-catalog) | The run ID | Colors, fonts, sections and pictures | Free |
-| [Edit](#edit-a-core) | Corrections or new rules | A new version of the Core | Free |
+| [Edit](#edit-a-core) | Rules or items to add, fix or remove | A new version of the Core | Free |
 | [List the versions](#list-the-versions) | The Core ID | Every version of the Core | Free |
 
 **Design run calls**
@@ -231,7 +231,25 @@ You don't have to send any of this back. Every design run uses the newest versio
 
 `POST /v1/design-cores/{design_core_id}/edits`
 
-Use this to correct the Core or add a rule. It's free and ready right away. `based_on` is the newest `version` of the Core.
+Use this when the Core got something wrong or is missing something. You can add or remove a rule, and add, fix or remove an item. It's free, and the new version is ready right away.
+
+Send the version you're editing as `based_on`. If the Core has changed since then, the edit is refused, so get the newest version and try again.
+
+Put 1 to 40 of these in `changes`:
+
+| You want to | What you send |
+| --- | --- |
+| Add a rule | `{ "add_guidance": "Use sentence case." }` |
+| Remove a rule | `{ "remove_guidance": "Use sentence case." }`, with the rule's exact text |
+| Fix an item | `{ "change": { "item": 3, "name": "Plans" } }` |
+| Remove an item | `{ "remove": { "item": 7 } }` |
+| Add an item | `{ "add": { "name": "Navbar", "kind": "component", "preview": "navbar" } }`, plus [a picture of it](#send-a-picture) |
+
+- `item` is the item's `id` in the catalog. IDs can change between versions, so read the newest catalog first.
+- When you fix an item, you can change its `name`, `outline` (a short description), `source` (its code file), `route` (its page) or `preview` (its picture).
+- You can't edit colors and fonts directly. Add a rule about them instead, such as "Use blue only for buttons."
+
+This example adds one rule:
 
 <CodeGroup>
 ```http API call wrap
@@ -275,14 +293,41 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-22
 
 The reply has a new `run_id` and `version`. Use them from now on. `design_core_id` stays the same.
 
-| Change | Example |
-| --- | --- |
-| Add a rule | `{ "add_guidance": "Use sentence case." }` |
-| Remove a rule | `{ "remove_guidance": "Use sentence case." }` |
-| Rename an item | `{ "change": { "item": 3, "name": "Plans" } }` |
-| Remove an item | `{ "remove": { "item": 7 } }` |
+#### Send a picture
 
-`item` is the item's `id` in the catalog. IDs can change between versions, so read the newest catalog first.
+You need a picture to add an item or replace its `preview`. Send the changes in a field called `edits`, and the picture in a field with the same name as `preview`. Here both are `navbar`.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Content-Type: multipart/form-data
+
+edits: {
+  "based_on": "33333333-3333-7333-8333-333333333333",
+  "changes": [
+    { "add": { "name": "Navbar", "kind": "component", "preview": "navbar" } }
+  ]
+}
+navbar: (the navbar.png file)
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  --form-string 'edits={
+  "based_on": "33333333-3333-7333-8333-333333333333",
+  "changes": [
+    { "add": { "name": "Navbar", "kind": "component", "preview": "navbar" } }
+  ]
+}' \
+  -F "navbar=@navbar.png;type=image/png"
+```
+</CodeGroup>
+
+`kind` is `component`, `section` or `template`. Pictures must be PNGs, up to 1800 × 2200 pixels and 1 MB each, with up to 12 in one request.
 
 ### List the versions
 
@@ -467,9 +512,3 @@ git apply page.patch
 ```
 
 Review the code and the words before you publish. Lunagraph never writes to the customer's repo.
-
-<Accordion title="What the website needs">
-  - Next.js with the App Router
-  - A `package.json` in the main folder that installs with npm
-  - A `route` that doesn't exist yet. Changing an existing page isn't supported.
-</Accordion>
