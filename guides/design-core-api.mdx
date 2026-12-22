@@ -196,7 +196,7 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-
 
 - You can send the same commit twice. The reply is the same.
 - If you rewrote the history and we have nothing to start from, send `snapshot` with all the code instead of `from` and `patch`.
-- If we don't have `from` yet, the reply says `waiting_for_commit`. We apply the change when `from` arrives, and drop it after 10 minutes.
+- `from` has to be a commit we already have. If it isn't, the reply is a [409](#send-the-commit-first) and nothing is saved.
 
 <Note>
   For your customers' websites, send these from your own server. When a customer pushes, your server gets the change and calls us with your key. The customer never sees the key.
@@ -227,19 +227,27 @@ curl "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-877
   "commits": [
     { "commit": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5", "tree": "9a8b7c6d5e4f9a8b7c6d5e4f9a8b7c6d5e4f9a8b", "saved_at": "2026-12-22T17:00:00.000Z" },
     { "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", "tree": "0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e", "saved_at": "2026-12-21T17:00:00.000Z" }
-  ],
-  "waiting": [],
-  "failed": []
+  ]
 }
 ```
 
-`waiting` and `failed` list changes that had no commit to start from.
+### Send the commit first
 
-### If a commit hasn't arrived yet
+Core builds and design runs work on a commit we already have. So your server always does this in order:
 
-You can start a Core build or a design run before its commit reaches us. The reply says `waiting_for_commit`, and the run starts by itself when the commit arrives. Its ID stays the same, and waiting is free.
+1. Send the commit and wait for `saved`.
+2. Start the Core build or design run.
 
-If the commit doesn't arrive within 10 minutes, the run fails with `commit_missing`. We never use a different commit instead.
+If you're not sure we have the commit, send it again. It's free and safe to repeat.
+
+If a run names a commit we don't have, the reply is a 409. Nothing starts and you pay nothing. Send the commit, then send the same request again.
+
+```json Reply wrap
+{
+  "error": "We don't have commit d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5. Send it to /v1/codebases/77777777-7777-7777-8777-777777777777/commits, then send this request again.",
+  "code": "commit_missing"
+}
+```
 
 ## Design Core
 
@@ -330,7 +338,6 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-
 
 | Status | Meaning |
 | --- | --- |
-| `waiting_for_commit` | We don't have the commit yet. It starts when the commit arrives. |
 | `queued` | Waiting to start |
 | `running` | In progress |
 | `ready` | Done |
@@ -566,7 +573,7 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-
 
 `POST /v1/design-cores/{design_core_id}/designs`
 
-You need a Core that is `ready`. Put your whole brief in `ask`: who the page is for, its goal, and the words, prices and links to use. Leave the layout to Lunagraph.
+You need a Core that is `ready` and a [saved commit](#send-the-commit-first). Put your whole brief in `ask`: who the page is for, its goal, and the words, prices and links to use. Leave the layout to Lunagraph.
 
 <CodeGroup>
 ```http API call wrap
