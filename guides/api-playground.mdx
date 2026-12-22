@@ -4,13 +4,13 @@ description: "Try a page prompt in staging and inspect each API request and resp
 hidden: true
 ---
 
-Sign in to [Lunagraph staging](https://staging.lunagraph.com) as the workspace owner. If you already have the right workspace selected, [go straight to the API playground](https://staging.lunagraph.com/settings/design-core?playground=true).
+As the workspace owner, [open the API playground in staging](https://staging.lunagraph.com/settings/design-core?playground=true) or follow the steps below.
 
 ## Find the playground in Settings
 
 <Steps>
   <Step title="Open Settings">
-    On the projects page, select your name in the top left. Make sure your team's workspace is selected, then open **Settings**.
+    Open the workspace menu in the top left. Make sure your team's workspace is selected, then open **Settings**.
 
     <img src="/images/design-core/settings.png" width="256" alt="Account menu with the active workspace checked and Settings below Create workspace." />
   </Step>
@@ -29,7 +29,7 @@ Select **Create dashboard key** once. Lunagraph keeps the key on the server, so 
 
 <img src="/images/design-core/dashboard-key.png" alt="The first playground screen with Create dashboard key below the introduction." />
 
-Open **API keys**. Under **Workspace limits**, enter your approved **Monthly budget** in dollars and select **Save**. All keys in the workspace share this limit. Saving it doesn't charge you.
+The monthly budget starts at **$0**. Open **API keys**. Under **Workspace limits**, enter your approved **Monthly budget** in dollars and select **Save**. The workspace owner can raise the limit up to **$100 per month** on staging. All keys in the workspace share this limit. Saving it doesn't charge you.
 
 <img src="/images/design-core/budget.png" alt="Workspace limits showing the Monthly budget field, usage this month and Save." />
 
@@ -39,7 +39,7 @@ Return to **Design Core → API playground**. A zero budget blocks builds, pages
 
 ### Select a codebase
 
-If your repo is already saved, select it and a commit, then skip the upload.
+If your repo is already saved, open the **Codebase** menu above step 1. Change **Upload a snapshot** to the repo and customer you want, then select a **Commit**. The playground loads the latest available Core for that repo and customer. Skip the upload.
 
 For a new repo, enter `owner/name`. For your own site, keep **Customer ID** set to `self`. Under **Prepare a snapshot**, select **Copy command** and run it in the repo. Review the file list before uploading. Staging stores the full commit, so use approved test code without secrets or personal data.
 
@@ -49,16 +49,22 @@ Choose the `.tar.gz` file from Downloads and select **Save codebase**. Keep the 
 
 ### Build a Design Core
 
-If the Core is ready, skip to the prompt. Otherwise, enter the public website address or leave it blank. Select **Build Core** and wait for **Ready**. Builds, pages and revisions use your workspace budget.
+If the Core is ready, skip to the prompt. Otherwise, enter the public website address or leave it blank. Select **Build Core** and wait for **Ready**. Allow about 10 minutes for the build. Builds, pages and revisions use your workspace budget.
 
 <img src="/images/design-core/build.png" alt="Build the catalog with the optional website field and Build Core button." />
 
 ### Create a page
 
-Under **Page prompt**, choose an example or write your own. Check **Page path** and **Prompt**, then select **Create page**.
+Under **Page prompt**, choose an example or write your own. Include exact quotes, who said them and the relevant text from each source. Claude can't open links to look up missing details.
 
-Expand a **POST** or **GET** row to see the endpoint, parameters, status and response. When the page is ready, open **Previews and patch** to review both screen sizes or select **Revise page** to request a change. Your repo stays unchanged.
+Check **Page path** and **Prompt**, then select **Create page**. Allow about 10 minutes. A busy queue or a complex page can take longer.
+
+Expand a **POST** or **GET** row to see the endpoint, parameters, status and response. When the page is ready, open **Previews and patch** to review both screen sizes. Your repo stays unchanged.
 
 <img src="/images/design-core/result.png" alt="A completed example with expandable POST and GET requests, Previews and patch, and Revise page." />
+
+### Revise a page
+
+Select **Revise page**, describe your edits in **Changes to this page**, then select **Send revision**. The revision uses the same commit and Core version. Review the new previews and apply only the patch for the version you choose.
 
 For endpoint parameters, cURL examples and sample responses, see the [Design Core API reference](/guides/design-core-api).

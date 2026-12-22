@@ -39,6 +39,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
 | --- | --- | --- | --- |
 | [Start](#start-a-design-run) | A brief for the page, and the commit | A design ID | Yes |
 | [Get the page](#get-the-page) | The design ID | A git patch and 2 screenshots | Free |
+| [Revise a page](#revise-a-page) | A ready design ID and your feedback | A new design ID | Yes |
 
 <Note>
   This API is in staging. Replies can gain new fields, so ignore any you don't know.
@@ -47,15 +48,25 @@ Core builds and design runs use the saved code, so you never send it with them. 
 ## Before you start
 
 <Steps>
-  <Step title="Get your key">
-    Every call sends these 2 lines, called headers:
+  <Step title="Create an API key">
+    As the workspace owner, open **Settings → Design API → [API keys](https://staging.lunagraph.com/settings/api-keys)**. Select **New key**, then **Create key**. Select **Copy** and store the key on your server before you select **Done**. You can only see the secret once.
+
+    The playground's dashboard key stays on Lunagraph's server. Create a separate key here for calls from your own server.
+  </Step>
+  <Step title="Set a monthly budget">
+    The budget starts at **$0**. On the same page, go to **Workspace limits → Monthly budget**, enter a dollar amount and select **Save**. The workspace owner can raise the limit up to **$100 per month** on staging.
+
+    All keys and customers in the workspace share this spending limit. Saving it doesn't charge you. At $0 you can save code and read results, but paid builds, updates, pages and revisions can't start.
+  </Step>
+  <Step title="Send both headers">
+    Include these headers on every request, including downloads.
 
     ```text wrap
     Authorization: Bearer dc_your_key
     X-Customer-Id: acme
     ```
 
-    - **`Authorization`** is your key. We give it to you, and it's the same for all your customers. Every call needs it, including the free ones like the catalog. Without it, the reply is a 401.
+    - **`Authorization`** carries the key you created. Replace `dc_your_key` with the full key, including its `dc_` prefix. Keep `Bearer` and the space that follows it. A missing key returns 401.
     - **`X-Customer-Id`** says which customer the call is for. Make up a short name for each one, such as `acme`, and use it every time. Use only letters, digits, hyphens and underscores. A call for `acme` can only see Acme's Cores and pages.
 
     <Warning>
@@ -77,6 +88,7 @@ The IDs in the examples are made up. Swap in the ones from your own replies:
 | `22222222-…` | `design_core_id` | The reply to Build a Core |
 | `33333333-…` | `version` | The status reply when the Core is ready |
 | `44444444-…` | `design_id` | The reply to Start a design run |
+| `88888888-…` | `design_id` | The reply to Revise a page |
 
 ## Codebase
 
@@ -285,7 +297,7 @@ Only Core builds and updates run one at a time for each website.
 | --- | --- | --- |
 | 409, "This Core is already being built or updated." | You sent a second build or update for the same website | Wait until the first is `ready` or `failed`, then send the request again |
 | 429, "The workspace has reached its job limit." | You have 100 runs waiting or running | Wait until one finishes, then send the request again |
-| 402 | The run could go over your monthly budget | Ask us to raise it |
+| 402 | The run could exceed the remaining budget | Check usage and pending costs under **API keys**. The owner can raise **Monthly budget** up to $100 on staging. Otherwise, wait for pending costs to settle or for the next monthly reset. |
 
 None of these start anything or cost anything.
 
@@ -344,7 +356,7 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
 | `commit` | Which version of the code to use |
 | `site_url` | The live website. We take the pictures from here. |
 
-Save `run_id` and `design_core_id` from the reply.
+Save `run_id` and `design_core_id` from the reply. Allow about 10 minutes for a Core build. Queue time and the size of the site can affect the wait.
 
 ### Check if the Core is ready
 
@@ -613,7 +625,7 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-
 
 `POST /v1/design-cores/{design_core_id}/designs`
 
-You need a Core that is `ready` and a [saved commit](#send-the-commit-first). Put your whole brief in `ask`: who the page is for, its goal, and the words, prices and links to use. Leave the layout to Lunagraph.
+You need a Core that is `ready` and a [saved commit](#send-the-commit-first). In `ask`, describe the audience and goal. Include the approved wording, prices and links. For each quote, paste the exact words, the speaker's name and the source. For factual claims, include the relevant source text. Claude can't open links to look up missing details.
 
 <CodeGroup>
 ```http API call wrap
@@ -688,9 +700,9 @@ Tone: friendly and direct. Do not mention competitors.'
 | `ask` | The full brief, as plain text of up to 12,000 characters |
 | `use` | Optional. Up to 8 item IDs from the catalog to use as examples, such as `[3,7]`. If you leave it out, Lunagraph picks. |
 
-`ask` is text only, so you can't attach files or images. Lunagraph doesn't open links in it either. Paste in what matters from a doc or web page. The saved code is context too, including any images in it.
+`ask` accepts plain text only. The saved code and its images also give Lunagraph context.
 
-Save `design_id` from the reply.
+Save `design_id` from the reply. Allow about 10 minutes for a page. A complex request or a busy queue can take longer.
 
 ### Get the page
 
@@ -748,7 +760,52 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-
 
 For the screenshots, end the address with `/preview.png` or `/mobile.png` instead of `/patch`, and in cURL change the file name after `-o`.
 
+### Revise a page
+
+`POST /v1/design-cores/{design_core_id}/designs/{design_id}/revisions`
+
+Wait for the page to be `ready`. Append `/revisions` to its `poll` path and send the changes you want in `feedback`. Use 1 to 12,000 characters after trimming whitespace. The revision keeps the original commit, route and Core version. You can leave out the code and original brief.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Idempotency-Key: acme-pricing-revision-1
+Content-Type: application/json
+
+{
+  "feedback": "Change the heading to Plans for every team. Keep the prices and signup links unchanged."
+}
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Idempotency-Key: acme-pricing-revision-1" \
+  -H "Content-Type: application/json" \
+  -d '{"feedback":"Change the heading to Plans for every team. Keep the prices and signup links unchanged."}'
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "design_id": "88888888-8888-7888-8888-888888888888",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "queued",
+  "poll": "/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/88888888-8888-7888-8888-888888888888",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+}
+```
+
+A new revision returns **202** and a new `design_id`. [Get the page](#get-the-page) using the new `poll` path. When the revision is ready, `parent` identifies the design you revised. Download the patch and previews from the new response.
+
+For another change, use the latest ready design's ID and a new `Idempotency-Key`. Reuse the same key and body only when retrying the same request. Each new revision uses your workspace budget.
+
 ### Add the changes to the website
+
+Choose one patch. A revision includes all changes since the original commit. Applying the original patch first can cause conflicts.
 
 Run this in the website's folder, on the same commit you named:
 
