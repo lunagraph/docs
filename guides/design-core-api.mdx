@@ -1,15 +1,15 @@
 ---
 title: "Design Core API"
-description: "Send a website and its code. Get back new pages that match the brand."
+description: "Send a website and its code. Get back pages that match the brand."
 hidden: true
 ---
 
 There are 2 parts:
 
 - A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website.
-- A **design run** uses the Core to make one new page. Start as many as you want.
+- A **design run** uses the Core to make a new page or change an existing one. Start as many as you want.
 
-**Design Core calls**
+### Design Core calls
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ There are 2 parts:
 | [Edit](#edit-a-core) | Rules or items to add, fix or remove | A new version of the Core | Free |
 | [List the versions](#list-the-versions) | The Core ID | Every version of the Core | Free |
 
-**Design run calls**
+### Design run calls
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
@@ -437,8 +437,8 @@ Tone: friendly and direct. Do not mention competitors.'
 
 | You send | What it is |
 | --- | --- |
-| `commit`, `snapshot` | The code to add the page to, packed the same way as before |
-| `route` | The address of the new page on the website |
+| `commit`, `snapshot` | The website's code, packed the same way as before |
+| `route` | The address of the page on the website, new or existing |
 | `ask` | The full brief, as plain text of up to 12,000 characters |
 | `use` | Optional. Up to 8 item IDs from the catalog to use as examples, such as `[3,7]`. If you leave it out, Lunagraph picks. |
 
@@ -502,7 +502,7 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-
 
 For the screenshots, end the address with `/preview.png` or `/mobile.png` instead of `/patch`, and in cURL change the file name after `-o`.
 
-### Add the page to the website
+### Add the changes to the website
 
 Run this in the website's folder, on the same version of the code you sent:
 

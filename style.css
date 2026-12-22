@@ -142,6 +142,13 @@ body {
   font-weight: 500;
 }
 
+/* Design Core API guide: table titles sit close to their own table, which
+   adds its own space above, and well clear of what comes before. */
+#design-core-calls,
+#design-run-calls {
+  margin: 3rem 0 -1rem;
+}
+
 [data-component-part="card-title"],
 [data-component-part="step-title"] {
   font-size: 1rem;
