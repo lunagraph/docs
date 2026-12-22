@@ -144,6 +144,7 @@ body {
 
 /* Design Core API guide: table titles sit close to their own table, which
    adds its own space above, and well clear of what comes before. */
+#codebase-calls,
 #design-core-calls,
 #design-run-calls {
   margin: 3rem 0 -1rem;

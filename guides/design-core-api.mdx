@@ -4,18 +4,30 @@ description: "Send a website and its code. Get back pages that match the brand."
 hidden: true
 ---
 
-There are 2 parts:
+There are 3 parts:
 
-- A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website.
+- A **codebase** is our saved copy of a website's code. Send all of it once. After that, send only what changed.
+- A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website, and update it when the design changes.
 - A **design run** uses the Core to make a new page or change an existing one. Start as many as you want.
+
+Core builds and design runs use the saved code, so you never send it with them. You only name the commit, which is git's ID for one exact version of the code.
+
+### Codebase calls
+
+| Call | You send | You get back | Paid |
+| --- | --- | --- | --- |
+| [Save the code](#save-the-code) | All the code, once | A codebase ID | Free |
+| [Send a new commit](#send-a-new-commit) | What changed, after each push | The saved commit | Free |
+| [See what we have](#see-what-we-have) | The codebase ID | Every commit we saved | Free |
 
 ### Design Core calls
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
-| [Build](#build-a-core) | Website address and code | A Core | Yes |
+| [Build](#build-a-core) | Website address, codebase ID and commit | A Core | Yes |
 | [Check if it's ready](#check-if-the-core-is-ready) | The run ID | The status and version | Free |
 | [Get the catalog](#get-the-catalog) | The run ID | Colors, fonts, sections and pictures | Free |
+| [Update](#update-a-core) | A newer commit | A new version of the Core | Yes, if something changed |
 | [Edit](#edit-a-core) | Rules or items to add, fix or remove | A new version of the Core | Free |
 | [List the versions](#list-the-versions) | The Core ID | Every version of the Core | Free |
 
@@ -23,7 +35,7 @@ There are 2 parts:
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
-| [Start](#start-a-design-run) | A brief for the page, and the code | A design ID | Yes |
+| [Start](#start-a-design-run) | A brief for the page, and the commit | A design ID | Yes |
 | [Get the page](#get-the-page) | The design ID | A git patch and 2 screenshots | Free |
 
 <Note>
@@ -45,21 +57,8 @@ There are 2 parts:
     - **`X-Customer-Id`** says which customer the call is for. Make up a short name for each one, such as `acme`, and use it every time. Use only letters, digits, hyphens and underscores. A call for `acme` can only see Acme's Cores and pages.
 
     <Warning>
-      Keep the key secret, like a password. Anyone who has it can spend your budget. Don't put it in your website's code or in git.
+      Keep the key secret, like a password, and only on your own server. It works for all your customers, so anyone who has it can use every customer's saved code and spend your budget. Never put it in a customer's repo, a website's code or git.
     </Warning>
-  </Step>
-  <Step title="Pack the code">
-    Run this in the folder that holds the website's code.
-
-    ```bash wrap
-    git archive --format=tar.gz --output=site.tar.gz HEAD
-    git rev-parse HEAD
-    ```
-
-    - The first line packs the code into one file, `site.tar.gz`. It includes only committed work.
-    - The second line prints the commit ID, git's name for that exact version of the code. It looks like `a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2`. You send it as `commit`.
-
-    The upload limit is 12 MB. Leave out passwords, keys and personal data.
   </Step>
 </Steps>
 
@@ -71,10 +70,176 @@ The IDs in the examples are made up. Swap in the ones from your own replies:
 
 | In the examples | What it is | Where you get it |
 | --- | --- | --- |
+| `77777777-…` | `codebase_id` | The reply to Save the code |
 | `11111111-…` | `run_id` | The reply to Build a Core |
 | `22222222-…` | `design_core_id` | The reply to Build a Core |
 | `33333333-…` | `version` | The status reply when the Core is ready |
 | `44444444-…` | `design_id` | The reply to Start a design run |
+
+## Codebase
+
+### Save the code
+
+`POST /v1/codebases`
+
+Do this once for each website. Run these in the folder that holds its code:
+
+```bash wrap
+git archive --format=tar.gz --output=site.tar.gz HEAD
+git rev-parse HEAD
+git rev-parse "HEAD^{tree}"
+```
+
+- The first line packs the code into one file, `site.tar.gz`. It includes only committed work. Leave out passwords, keys and personal data.
+- The second line prints the commit ID. You send it as `commit`.
+- The third line prints the tree ID, git's fingerprint of all the files. You send it as `tree`, and we use it to check that our copy matches yours exactly.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/codebases
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Content-Type: multipart/form-data
+
+repository: acme/website
+commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+tree: 0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e
+snapshot: (the site.tar.gz file)
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -F repository=acme/website \
+  -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
+  -F tree=0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e \
+  -F "snapshot=@site.tar.gz;type=application/gzip"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "codebase_id": "77777777-7777-7777-8777-777777777777",
+  "repository": "acme/website",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+  "tree": "0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e",
+  "status": "saved"
+}
+```
+
+Save `codebase_id` from the reply. Use the same `repository` name for the same website every time. We don't open your GitHub.
+
+The upload limit is 12 MB. Repos with git submodules aren't supported yet, and images kept in Git LFS will be missing.
+
+<Accordion title="If the reply is a 422">
+  The file doesn't match the commit, so we saved nothing. This happens when a `.gitattributes` file changes what git packs. Pack the code this way instead:
+
+  ```bash wrap
+  git clone -q --bare --shared . ../site.git
+  echo '* -export-ignore -export-subst -filter -text -ident !working-tree-encoding' > ../site.git/info/attributes
+  git -C ../site.git archive --format=tar.gz HEAD > site.tar.gz
+  ```
+</Accordion>
+
+### Send a new commit
+
+`POST /v1/codebases/{codebase_id}/commits`
+
+Do this after each push. Send only what changed since any commit we already have:
+
+```bash wrap
+git diff --binary --full-index OLD_COMMIT NEW_COMMIT > commit.patch
+git rev-parse "NEW_COMMIT^{tree}"
+```
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Content-Type: multipart/form-data
+
+from: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+commit: d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5
+tree: 9a8b7c6d5e4f9a8b7c6d5e4f9a8b7c6d5e4f9a8b
+patch: (the commit.patch file)
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -F from=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
+  -F commit=d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5 \
+  -F tree=9a8b7c6d5e4f9a8b7c6d5e4f9a8b7c6d5e4f9a8b \
+  -F patch=@commit.patch
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "codebase_id": "77777777-7777-7777-8777-777777777777",
+  "repository": "acme/website",
+  "commit": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5",
+  "tree": "9a8b7c6d5e4f9a8b7c6d5e4f9a8b7c6d5e4f9a8b",
+  "status": "saved"
+}
+```
+
+| You send | What it is |
+| --- | --- |
+| `from` | A commit we already have. It doesn't have to be the last one. |
+| `commit` | The new commit |
+| `tree` | The new commit's tree ID |
+| `patch` | What changed between them |
+
+- You can send the same commit twice. The reply is the same.
+- If you rewrote the history and we have nothing to start from, send `snapshot` with all the code instead of `from` and `patch`.
+- If we don't have `from` yet, the reply says `waiting_for_commit`. We apply the change when `from` arrives, and drop it after 10 minutes.
+
+<Note>
+  For your customers' websites, send these from your own server. When a customer pushes, your server gets the change and calls us with your key. The customer never sees the key.
+</Note>
+
+### See what we have
+
+`GET /v1/codebases/{codebase_id}`
+
+<CodeGroup>
+```http API call wrap
+GET https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+```
+
+```bash cURL wrap
+curl "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme"
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "codebase_id": "77777777-7777-7777-8777-777777777777",
+  "repository": "acme/website",
+  "commits": [
+    { "commit": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5", "tree": "9a8b7c6d5e4f9a8b7c6d5e4f9a8b7c6d5e4f9a8b", "saved_at": "2026-12-22T17:00:00.000Z" },
+    { "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", "tree": "0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e", "saved_at": "2026-12-21T17:00:00.000Z" }
+  ],
+  "waiting": [],
+  "failed": []
+}
+```
+
+`waiting` and `failed` list changes that had no commit to start from.
+
+### If a commit hasn't arrived yet
+
+You can start a Core build or a design run before its commit reaches us. The reply says `waiting_for_commit`, and the run starts by itself when the commit arrives. Its ID stays the same, and waiting is free.
+
+If the commit doesn't arrive within 10 minutes, the run fails with `commit_missing`. We never use a different commit instead.
 
 ## Design Core
 
@@ -82,7 +247,7 @@ The IDs in the examples are made up. Swap in the ones from your own replies:
 
 `POST /v1/design-cores`
 
-This sends the website and its code to Lunagraph, which starts building the Core.
+[Save the code](#save-the-code) first. Then name the codebase, the commit and the live website.
 
 <CodeGroup>
 ```http API call wrap
@@ -90,12 +255,13 @@ POST https://staging-core-api.lunagraph.com/v1/design-cores
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-build-1
-Content-Type: multipart/form-data
+Content-Type: application/json
 
-repository: acme/website
-commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
-site_url: https://www.acme.com/
-snapshot: (the site.tar.gz file)
+{
+  "codebase": "77777777-7777-7777-8777-777777777777",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+  "site_url": "https://www.acme.com/"
+}
 ```
 
 ```bash cURL wrap
@@ -103,10 +269,12 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-build-1" \
-  -F repository=acme/website \
-  -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
-  -F site_url=https://www.acme.com/ \
-  -F snapshot=@site.tar.gz
+  -H "Content-Type: application/json" \
+  -d '{
+  "codebase": "77777777-7777-7777-8777-777777777777",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+  "site_url": "https://www.acme.com/"
+}'
 ```
 </CodeGroup>
 
@@ -124,12 +292,9 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
 | You send | What it is |
 | --- | --- |
 | `Idempotency-Key` | A name you make up for this request. If you send it twice by accident, you pay once. |
-| `repository` | A name for the code, written as `owner/name`. It's only a label. We don't open your GitHub. |
-| `commit` | Which version of the code this is |
+| `codebase` | The `codebase_id` you saved |
+| `commit` | Which version of the code to use |
 | `site_url` | The live website. We take the pictures from here. |
-| `snapshot` | The code itself, from the file you packed |
-
-Keep the same `repository` name for the same website. A new name makes a separate Core.
 
 Save `run_id` and `design_core_id` from the reply.
 
@@ -165,12 +330,13 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-
 
 | Status | Meaning |
 | --- | --- |
+| `waiting_for_commit` | We don't have the commit yet. It starts when the commit arrives. |
 | `queued` | Waiting to start |
 | `running` | In progress |
 | `ready` | Done |
 | `failed` | Stopped. `failure` says where. |
 
-Save `version`. You need it to edit the Core.
+Save `version`. You need it to update or edit the Core.
 
 ### Get the catalog
 
@@ -226,6 +392,41 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-
 | `guidance` | Rules for the brand, in plain sentences |
 
 You don't have to send any of this back. Every design run uses the newest version of the Core.
+
+### Update a Core
+
+`POST /v1/design-cores/{design_core_id}/updates`
+
+Use this when the website's design changes, such as new colors or a new section. New commits don't change the Core by themselves.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Idempotency-Key: acme-update-1
+Content-Type: application/json
+
+{
+  "commit": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5",
+  "based_on": "33333333-3333-7333-8333-333333333333"
+}
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Idempotency-Key: acme-update-1" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "commit": "d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5",
+  "based_on": "33333333-3333-7333-8333-333333333333"
+}'
+```
+</CodeGroup>
+
+`based_on` is the newest version of the Core. The reply looks like the one for a build. Check it the same way, with the new `run_id`. Your edits carry over.
 
 ### Edit a Core
 
@@ -376,7 +577,6 @@ Idempotency-Key: acme-pricing-1
 Content-Type: multipart/form-data
 
 commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
-snapshot: (the site.tar.gz file)
 route: /pricing
 ask: Make a pricing page.
 
@@ -403,7 +603,6 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-22
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-pricing-1" \
   -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
-  -F snapshot=@site.tar.gz \
   -F route=/pricing \
   --form-string 'ask=Make a pricing page.
 
@@ -437,12 +636,12 @@ Tone: friendly and direct. Do not mention competitors.'
 
 | You send | What it is |
 | --- | --- |
-| `commit`, `snapshot` | The website's code, packed the same way as before |
+| `commit` | Which version of the code to work on. The patch fits exactly this commit. |
 | `route` | The address of the page on the website, new or existing |
 | `ask` | The full brief, as plain text of up to 12,000 characters |
 | `use` | Optional. Up to 8 item IDs from the catalog to use as examples, such as `[3,7]`. If you leave it out, Lunagraph picks. |
 
-`ask` is text only, so you can't attach files or images. Lunagraph doesn't open links in it either. Paste in what matters from a doc or web page. The code you send is context too, including any images in it.
+`ask` is text only, so you can't attach files or images. Lunagraph doesn't open links in it either. Paste in what matters from a doc or web page. The saved code is context too, including any images in it.
 
 Save `design_id` from the reply.
 
@@ -504,11 +703,11 @@ For the screenshots, end the address with `/preview.png` or `/mobile.png` instea
 
 ### Add the changes to the website
 
-Run this in the website's folder, on the same version of the code you sent:
+Run this in the website's folder, on the same commit you named:
 
 ```bash wrap
 git apply --check page.patch
 git apply page.patch
 ```
 
-Review the code and the words before you publish. Lunagraph never writes to the customer's repo.
+Review the code and the words before you publish. Lunagraph never writes to the customer's repo, and we don't add the patch to the saved code. If the customer merges it, it reaches us with their next push.
