@@ -1,0 +1,64 @@
+---
+title: "Open the API playground"
+description: "Try a page prompt in staging and inspect each API request and response."
+hidden: true
+---
+
+Sign in to [Lunagraph staging](https://staging.lunagraph.com) as the workspace owner. If you already have the right workspace selected, [go straight to the API playground](https://staging.lunagraph.com/settings/design-core?playground=true).
+
+## Find the playground in Settings
+
+<Steps>
+  <Step title="Open Settings">
+    On the projects page, select your name in the top left. Make sure your team's workspace is selected, then open **Settings**.
+
+    <img src="/images/design-core/settings.png" width="256" alt="Account menu with the active workspace checked and Settings below Create workspace." />
+  </Step>
+  <Step title="Open the playground">
+    Scroll down the sidebar to **Design API**. Select **Design Core**, then **API playground** in the top right, next to **API keys**.
+
+    <img src="/images/design-core/playground.png" alt="Settings with Design Core selected under Design API and the API playground button at the top right." />
+
+    If **Design API** is missing, check that you own the selected workspace. Ask Lunagraph to confirm access for your sign-in email.
+  </Step>
+</Steps>
+
+## Create a dashboard key and set a budget
+
+Select **Create dashboard key** once. Lunagraph keeps the key on the server, so you can use the playground without copying a secret.
+
+<img src="/images/design-core/dashboard-key.png" alt="The first playground screen with Create dashboard key below the introduction." />
+
+Open **API keys**. Under **Workspace limits**, enter your approved **Monthly budget** in dollars and select **Save**. All keys in the workspace share this limit. Saving it doesn't charge you.
+
+<img src="/images/design-core/budget.png" alt="Workspace limits showing the Monthly budget field, usage this month and Save." />
+
+Return to **Design Core → API playground**. A zero budget blocks builds, pages and revisions.
+
+## Try a prompt and inspect the API calls
+
+### Select a codebase
+
+If your repo is already saved, select it and a commit, then skip the upload.
+
+For a new repo, enter `owner/name`. For your own site, keep **Customer ID** set to `self`. Under **Prepare a snapshot**, select **Copy command** and run it in the repo. Review the file list before uploading. Staging stores the full commit, so use approved test code without secrets or personal data.
+
+Choose the `.tar.gz` file from Downloads and select **Save codebase**. Keep the upload under 12 MiB.
+
+<img src="/images/design-core/codebase.png" alt="Codebase form with Repo, Customer ID, the snapshot command and Save codebase." />
+
+### Build a Design Core
+
+If the Core is ready, skip to the prompt. Otherwise, enter the public website address or leave it blank. Select **Build Core** and wait for **Ready**. Builds, pages and revisions use your workspace budget.
+
+<img src="/images/design-core/build.png" alt="Build the catalog with the optional website field and Build Core button." />
+
+### Create a page
+
+Under **Page prompt**, choose an example or write your own. Check **Page path** and **Prompt**, then select **Create page**.
+
+Expand a **POST** or **GET** row to see the endpoint, parameters, status and response. When the page is ready, open **Previews and patch** to review both screen sizes or select **Revise page** to request a change. Your repo stays unchanged.
+
+<img src="/images/design-core/result.png" alt="A completed example with expandable POST and GET requests, Previews and patch, and Revise page." />
+
+For endpoint parameters, cURL examples and sample responses, see the [Design Core API reference](/guides/design-core-api).
