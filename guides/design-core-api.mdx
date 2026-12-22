@@ -8,7 +8,7 @@ There are 3 parts:
 
 - A **codebase** is our saved copy of a website's code. Send all of it once. After that, send only what changed.
 - A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website, and update it when the design changes.
-- A **design run** uses the Core to make a new page or change an existing one. Start as many as you want.
+- A **design run** uses the Core to make a new page or change an existing one. Each website [runs one at a time](#run-pages-at-the-same-time) for now.
 
 Core builds and design runs use the saved code, so you never send it with them. You only name the commit, which is git's ID for one exact version of the code.
 
@@ -53,7 +53,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
     X-Customer-Id: acme
     ```
 
-    - **`Authorization`** is your key. We give it to you, and it's the same for all your customers.
+    - **`Authorization`** is your key. We give it to you, and it's the same for all your customers. Every call needs it, including the free ones like the catalog. Without it, the reply is a 401.
     - **`X-Customer-Id`** says which customer the call is for. Make up a short name for each one, such as `acme`, and use it every time. Use only letters, digits, hyphens and underscores. A call for `acme` can only see Acme's Cores and pages.
 
     <Warning>
@@ -90,7 +90,7 @@ git rev-parse HEAD
 git rev-parse "HEAD^{tree}"
 ```
 
-- The first line packs the code into one file, `site.tar.gz`. It includes only committed work. Leave out passwords, keys and personal data.
+- The first line packs the code into one file, `site.tar.gz`. It includes only committed work. If the repo has passwords, keys or personal data in it, [leave those files out](#leave-out-private-files).
 - The second line prints the commit ID. You send it as `commit`.
 - The third line prints the tree ID, git's fingerprint of all the files. You send it as `tree`, and we use it to check that our copy matches yours exactly.
 
@@ -141,6 +141,30 @@ The upload limit is 12 MB. Repos with git submodules aren't supported yet, and i
   git -C ../site.git archive --format=tar.gz HEAD > site.tar.gz
   ```
 </Accordion>
+
+#### Leave out private files
+
+Use these commands instead of the 3 above. They don't change your files or your commits:
+
+```bash wrap
+export GIT_INDEX_FILE="$(mktemp -u)"
+git read-tree HEAD
+git rm -rfq --cached path/to/private
+TREE=$(git write-tree)
+unset GIT_INDEX_FILE
+
+git archive --format=tar.gz --output=site.tar.gz "$TREE"
+git rev-parse HEAD
+echo "$TREE"
+```
+
+Send the last line as `tree`, and the real commit ID as `commit`. The patches you get back still fit your real commit.
+
+Do the same for every new commit, or the private files come back. Run the first 5 lines for the old commit and the new one, with the commit ID in place of `HEAD`. Then make the patch from the 2 trees:
+
+```bash wrap
+git diff --binary --full-index OLD_TREE NEW_TREE > commit.patch
+```
 
 ### Send a new commit
 
@@ -248,6 +272,18 @@ If a run names a commit we don't have, the reply is a 409. Nothing starts and yo
   "code": "commit_missing"
 }
 ```
+
+### Run pages at the same time
+
+Different websites can run at the same time, up to your account's limit. Each website runs one Core build, update or design run at a time.
+
+| Reply | What it means | What to do |
+| --- | --- | --- |
+| 409, "This Core already has a job in progress." | This website is still working on another run | Wait until it's `ready` or `failed`, then send the request again |
+| 429, "The workspace has reached its job limit." | You're running as many as your account allows | Wait until one finishes, then send the request again |
+| 402 | The run could go over your monthly budget | Ask us to raise it |
+
+None of these start anything or cost anything.
 
 ## Design Core
 
