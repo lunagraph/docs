@@ -8,7 +8,7 @@ There are 3 parts:
 
 - A **codebase** is our saved copy of a website's code. Send all of it once. After that, send only what changed.
 - A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website, and update it when the design changes.
-- A **design run** uses the Core to make a new page or change an existing one. Each website [runs one at a time](#run-pages-at-the-same-time) for now.
+- A **design run** uses the Core to make a new page or change an existing one. You can [start several at once](#run-pages-at-the-same-time).
 
 Core builds and design runs use the saved code, so you never send it with them. You only name the commit, which is git's ID for one exact version of the code.
 
@@ -275,12 +275,14 @@ If a run names a commit we don't have, the reply is a 409. Nothing starts and yo
 
 ### Run pages at the same time
 
-Different websites can run at the same time, up to your account's limit. Each website runs one Core build, update or design run at a time.
+Start as many design runs as you want, for one website or many. When we're busy, a run waits as `queued` and starts by itself. A page can also run while its Core is updating. It uses the version that was newest when you asked for the page.
+
+Only Core builds and updates run one at a time for each website.
 
 | Reply | What it means | What to do |
 | --- | --- | --- |
-| 409, "This Core already has a job in progress." | This website is still working on another run | Wait until it's `ready` or `failed`, then send the request again |
-| 429, "The workspace has reached its job limit." | You're running as many as your account allows | Wait until one finishes, then send the request again |
+| 409, "This Core is already being built or updated." | You sent a second build or update for the same website | Wait until the first is `ready` or `failed`, then send the request again |
+| 429, "The workspace has reached its job limit." | You have 100 runs waiting or running | Wait until one finishes, then send the request again |
 | 402 | The run could go over your monthly budget | Ask us to raise it |
 
 None of these start anything or cost anything.
