@@ -6,9 +6,9 @@ hidden: true
 
 <span id="open-the-api-playground">To try a prompt in your browser, follow the [API playground guide](/guides/api-playground).</span>
 
-There are 3 parts:
+The API has three parts.
 
-- A **codebase** is our saved copy of a website's code. Send all of it once. After that, send only what changed.
+- A **codebase** is our saved copy of a website's code. Send all of it once. After that, you can send just the changes.
 - A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website, and update it when the design changes.
 - A **design run** uses the Core to make a new page or change an existing one. You can [start several at once](#run-pages-at-the-same-time).
 
@@ -18,9 +18,10 @@ Core builds and design runs use the saved code, so you never send it with them. 
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
-| [Save the code](#save-the-code) | All the code, once | A codebase ID | Free |
+| [Upload directly to R2](#upload-directly-to-r2) | A full archive in parts, up to 1 GB | An upload ID | Free |
+| [Save the code](#save-the-code) | An upload ID or a small archive, plus the repo, commit and tree | A codebase ID | Free |
 | [Send a new commit](#send-a-new-commit) | What changed, after each push | The saved commit | Free |
-| [See what we have](#see-what-we-have) | The codebase ID | Every commit we saved | Free |
+| [See what we have](#see-what-we-have) | The codebase ID | Up to 1,000 recent commits | Free |
 
 ### Design Core calls
 
@@ -59,7 +60,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
     All keys and customers in the workspace share this spending limit. Saving it doesn't charge you. At $0 you can save code and read results, but paid builds, updates, pages and revisions can't start.
   </Step>
   <Step title="Send both headers">
-    Include these headers on every request, including downloads.
+    Send these headers on every request to the Lunagraph API, including file downloads. Omit them when you upload parts to signed R2 URLs.
 
     ```text wrap
     Authorization: Bearer dc_your_key
@@ -96,17 +97,80 @@ The IDs in the examples are made up. Swap in the ones from your own replies:
 
 `POST /v1/codebases`
 
-Do this once for each website. Run these in the folder that holds its code:
+Do this once for each website. For a large repo, [upload directly to R2](#upload-directly-to-r2). For a small repo, you can [send one request](#send-a-small-archive) if the whole request fits under 100 MB, including form fields. Both methods return the same `codebase_id`.
+
+#### Prepare the archive
+
+Run these commands in Bash from the root of your repo. They pack only committed files. The temporary copy keeps Git's export rules from changing the files in the archive. If you need to [leave out private files](#leave-out-private-files), follow the steps below before uploading.
 
 ```bash wrap
-git archive --format=tar.gz --output=site.tar.gz HEAD
-git rev-parse HEAD
-git rev-parse "HEAD^{tree}"
+set -o pipefail
+umask 077
+BASE=https://staging-core-api.lunagraph.com
+REPOSITORY=acme/website
+OUT=$(mktemp -d)
+OUT=$(cd "$OUT" && pwd -P)
+COMMIT=$(git rev-parse HEAD)
+TREE=$(git rev-parse "$COMMIT^{tree}")
+git clone -q --bare --shared . "$OUT/site.git"
+echo '* -export-ignore -export-subst -filter -text -ident !working-tree-encoding' > "$OUT/site.git/info/attributes"
+git -C "$OUT/site.git" archive --format=tar.gz "$TREE" > "$OUT/site.tar.gz"
+tar -tzf "$OUT/site.tar.gz"
 ```
 
-- The first line packs the code into one file, `site.tar.gz`. It includes only committed work. If the repo has passwords, keys or personal data in it, [leave those files out](#leave-out-private-files).
-- The second line prints the commit ID. You send it as `commit`.
-- The third line prints the tree ID, git's fingerprint of all the files. You send it as `tree`, and we use it to check that our copy matches yours exactly.
+Replace `acme/website` with your `owner/name`. Review the file list before you upload. Keep this shell open for the next commands. Stop if a command fails.
+
+- The compressed archive and the unpacked tar can each be up to **1 GB** (1,000,000,000 bytes), including tar headers. The tree can have up to **100,000 files**.
+- Git submodules aren't supported. Git LFS files stay as pointers. The agent skips files over 12 MB.
+- Keep secrets and personal data out of the archive. Lunagraph stores the code until you request deletion.
+
+#### Upload directly to R2
+
+Use this for archives near or above 100 MB, or whenever you want to resume an interrupted upload. Your server sends the bytes straight to storage in parts. Core builds, updates and design runs still use the saved commit.
+
+[Download the Node.js helper](https://raw.githubusercontent.com/lunagraph/docs/ad05c1871aa6327232e366eb52f252b659d67609/examples/design-core/upload-repo.mjs) or use the command below. You need Node.js 22 or later. Save the two [request headers](#before-you-start) in a private file outside the repo, one per line. Set `LETTER_HEADERS` to its absolute path. Use the same customer ID throughout.
+
+```bash wrap
+export LETTER_HEADERS=/absolute/path/to/private-headers.txt
+curl -fsSL 'https://raw.githubusercontent.com/lunagraph/docs/ad05c1871aa6327232e366eb52f252b659d67609/examples/design-core/upload-repo.mjs' \
+  -o "$OUT/upload-repo.mjs"
+echo "1b37a073d0bd9bec8d0ba8e649f2b77dd43a45b698c24e9a163daf3f3c831e01  $OUT/upload-repo.mjs" | shasum -a 256 -c -
+```
+
+Check that the download reports `OK` before you run it. Run this block to upload the archive and save the commit. The helper prints an upload ID. The final request sends that ID in `upload`. Omit `snapshot` when you use `upload`.
+
+```bash wrap
+UPLOAD=$(node "$OUT/upload-repo.mjs" "$BASE" "$OUT/site.tar.gz") &&
+test -n "$UPLOAD" &&
+curl --fail-with-body -sS "$BASE/v1/codebases" \
+  -H "@$LETTER_HEADERS" \
+  --form-string "repository=$REPOSITORY" \
+  --form-string "commit=$COMMIT" \
+  --form-string "tree=$TREE" \
+  --form-string "upload=$UPLOAD"
+```
+
+The helper uploads up to four parts at once and retries interrupted requests. To resume, rerun the last block with the same archive and headers. Keep `site.tar.gz.upload.json` beside the archive. If the final save times out, retry just the curl command with the same upload ID. Repeating the save for the same commit and tree returns the same codebase ID.
+
+<Accordion title="Implement multipart uploads in your own client">
+  1. Send `POST /v1/codebases/uploads` with both Lunagraph headers and `Content-Type: application/json`. Set `size` to the compressed byte count and `sha256` to the lowercase SHA-256 digest of those same bytes.
+
+     ```json Request wrap
+     {
+       "size": 105000000,
+       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+     }
+     ```
+
+  2. Save the `upload` ID. The response includes `expires_at` and `parts`. Each part has a `number`, a zero-based byte `offset`, a `size` in bytes and a signed `url`. Parts are 32 MiB except for the last one, which can be smaller.
+  3. Send a raw `PUT` to each signed URL with exactly `size` bytes starting at `offset`. Set `Content-Length` to the part size. **Never send your Lunagraph headers to R2.** Keep signed URLs private.
+  4. Send `POST /v1/codebases/uploads/{upload}` with both Lunagraph headers and an empty JSON object, `{}`. If the response lists missing parts, upload just those and repeat this call. Signed URLs last up to an hour. This call also refreshes them. If the 23-hour session expires, start a new upload.
+  5. When `status` is `uploaded`, send the ID to `POST /v1/codebases` as shown above. For an [existing codebase](#send-a-new-commit), send it to the commits endpoint. The commit is available once that call returns `saved`.
+</Accordion>
+
+#### Send a small archive
+
+If the whole form fits under 100 MB, you can attach the archive as `snapshot`. If you already saved the commit using the helper, [skip to the reply](#save-the-codebase-id).
 
 <CodeGroup>
 ```http API call wrap
@@ -122,15 +186,17 @@ snapshot: (the site.tar.gz file)
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases" \
+curl --fail-with-body -sS "$BASE/v1/codebases" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
-  -F repository=acme/website \
-  -F commit=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
-  -F tree=0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e \
-  -F "snapshot=@site.tar.gz;type=application/gzip"
+  --form-string "repository=$REPOSITORY" \
+  --form-string "commit=$COMMIT" \
+  --form-string "tree=$TREE" \
+  -F "snapshot=@$OUT/site.tar.gz;type=application/gzip"
 ```
 </CodeGroup>
+
+#### Save the codebase ID
 
 ```json Reply wrap
 {
@@ -142,39 +208,36 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases" \
 }
 ```
 
-Save `codebase_id` from the reply. Use the same `repository` name for the same website every time. We don't open your GitHub.
+Keep `codebase_id` and use the same `repository` name and customer ID for future requests. You can now [build a Core](#build-a-core).
 
-The upload limit is 90 MB compressed. Unpacked, the repo can be up to 250 MB and 20,000 files. Repos with git submodules aren't supported yet, and images kept in Git LFS will be missing.
+**What does `saved` mean?** Lunagraph has stored the upload. The first build, update or design run that needs this commit checks the files against the supplied Git tree in a private sandbox. We prepare dependencies there and reuse a clean copy for later runs. Sending a push alone starts no sandbox.
 
-<Accordion title="If the reply is a 422">
-  The file doesn't match the commit, so we saved nothing. This happens when a `.gitattributes` file changes what git packs. Pack the code this way instead:
+If a job returns `status: "failed"`, check its `failure` field.
 
-  ```bash wrap
-  git clone -q --bare --shared . ../site.git
-  echo '* -export-ignore -export-subst -filter -text -ident !working-tree-encoding' > ../site.git/info/attributes
-  git -C ../site.git archive --format=tar.gz HEAD > site.tar.gz
-  ```
-</Accordion>
+| Failure | What to do |
+| --- | --- |
+| `invalid_repository` | Check the archive, Git export rules, tree ID and any patches. Saved commits are immutable. Send a corrected full archive under a new commit. |
+| `repository_too_large` | Check the unpacked tar size and file count. Reduce the repository and send a new commit. |
+| `repository_download` | The sandbox couldn't retrieve the upload. Keep the run ID and contact Lunagraph if the problem persists. |
 
 #### Leave out private files
 
-Use these commands instead of the 3 above. They don't change your files or your commits:
+If the repo contains private files, replace the archive you prepared above **before uploading it**. Replace `path/to/private` with the paths to exclude. This uses a separate Git index and leaves your working files and commits alone.
 
 ```bash wrap
-export GIT_INDEX_FILE="$(mktemp -u)"
-git read-tree HEAD
-git rm -rfq --cached path/to/private
-TREE=$(git write-tree)
-unset GIT_INDEX_FILE
-
-git archive --format=tar.gz --output=site.tar.gz "$TREE"
-git rev-parse HEAD
-echo "$TREE"
+TREE=$(
+  export GIT_INDEX_FILE="$OUT/filtered-index"
+  git read-tree "$COMMIT" &&
+  git rm -rfq --cached -- path/to/private &&
+  git write-tree
+) &&
+git -C "$OUT/site.git" archive --format=tar.gz "$TREE" > "$OUT/site.tar.gz" &&
+tar -tzf "$OUT/site.tar.gz"
 ```
 
-Send the last line as `tree`, and the real commit ID as `commit`. The patches you get back still fit your real commit.
+Check the file list. If any command fails or private files appear, stop. [Upload the filtered archive](#upload-directly-to-r2) with the original `COMMIT` and the filtered `TREE`.
 
-Do the same for every new commit, or the private files come back. Run the first 5 lines for the old commit and the new one, with the commit ID in place of `HEAD`. Then make the patch from the 2 trees:
+Apply the same exclusions to each new commit. Save both filtered tree IDs so you can send a patch between them.
 
 ```bash wrap
 git diff --binary --full-index OLD_TREE NEW_TREE > commit.patch
@@ -184,7 +247,7 @@ git diff --binary --full-index OLD_TREE NEW_TREE > commit.patch
 
 `POST /v1/codebases/{codebase_id}/commits`
 
-Do this after each push. Send only what changed since any commit we already have:
+After each push, send the changes since any commit we already have. If you excluded private files, use the [filtered trees](#leave-out-private-files) for the diff and send the new filtered tree ID.
 
 ```bash wrap
 git diff --binary --full-index OLD_COMMIT NEW_COMMIT > commit.patch
@@ -233,8 +296,24 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-
 | `patch` | What changed between them |
 
 - You can send the same commit twice. The reply is the same.
-- If you rewrote the history and we have nothing to start from, send `snapshot` with all the code instead of `from` and `patch`.
+- Send a [full archive](#send-a-full-archive-for-a-new-commit) if you rewrote history, the form reaches 100 MB or the server returns HTTP 413.
+- HTTP 409 with `snapshot_required` means the next patch would exceed 64 patches or 2 GB of total stored input since the last full archive. Send a full archive to start a new chain.
 - `from` has to be a commit we already have. If it isn't, the reply is a [409](#send-the-commit-first) and nothing is saved.
+
+#### Send a full archive for a new commit
+
+[Prepare the new archive](#prepare-the-archive), then [download the helper](#upload-directly-to-r2) into the new `$OUT` directory and set `LETTER_HEADERS` for the same customer. Use the existing codebase ID. This request takes `commit`, `tree` and either `upload` or `snapshot`. Omit `from` and `patch`.
+
+```bash wrap
+CODEBASE=77777777-7777-7777-8777-777777777777
+UPLOAD=$(node "$OUT/upload-repo.mjs" "$BASE" "$OUT/site.tar.gz") &&
+test -n "$UPLOAD" &&
+curl --fail-with-body -sS "$BASE/v1/codebases/$CODEBASE/commits" \
+  -H "@$LETTER_HEADERS" \
+  --form-string "commit=$COMMIT" \
+  --form-string "tree=$TREE" \
+  --form-string "upload=$UPLOAD"
+```
 
 <Note>
   For your customers' websites, send these from your own server. When a customer pushes, your server gets the change and calls us with your key. The customer never sees the key.
@@ -273,7 +352,7 @@ curl "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-877
 
 Core builds and design runs work on a commit we already have. So your server always does this in order:
 
-1. Send the commit and wait for `saved`.
+1. Send the commit and wait for `saved`. An `uploaded` reply alone means the file transfer finished.
 2. Start the Core build or design run.
 
 If you're not sure we have the commit, send it again. It's free and safe to repeat.
@@ -289,14 +368,14 @@ If a run names a commit we don't have, the reply is a 409. Nothing starts and yo
 
 ### Run pages at the same time
 
-Start as many design runs as you want, for one website or many. When we're busy, a run waits as `queued` and starts by itself. A page can also run while its Core is updating. It uses the version that was newest when you asked for the page.
+You can submit several design runs for one website or many. Your workspace limit counts queued and running jobs together. When workers are busy, a run stays `queued` until a slot opens. Poll every 10 seconds using the returned `poll` path. A page can also run while its Core is updating. It uses the version that was newest when you asked for the page.
 
 Only Core builds and updates run one at a time for each website.
 
 | Reply | What it means | What to do |
 | --- | --- | --- |
 | 409, "This Core is already being built or updated." | You sent a second build or update for the same website | Wait until the first is `ready` or `failed`, then send the request again |
-| 429, "The workspace has reached its job limit." | You have 100 runs waiting or running | Wait until one finishes, then send the request again |
+| 429, "The workspace has reached its job limit." | Your workspace has reached its limit for queued and running jobs | Wait until one finishes, then send the request again |
 | 402 | The run could exceed the remaining budget | Check usage and pending costs under **API keys**. The owner can raise **Monthly budget** up to $100 on staging. Otherwise, wait for pending costs to settle or for the next monthly reset. |
 
 None of these start anything or cost anything.

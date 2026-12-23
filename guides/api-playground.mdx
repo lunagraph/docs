@@ -43,7 +43,9 @@ If your repo is already saved, open the **Codebase** menu above step 1. Change *
 
 For a new repo, enter `owner/name`. For your own site, keep **Customer ID** set to `self`. Under **Prepare a snapshot**, select **Copy command** and run it in the repo. The command leaves out files over 5 MB and lists them. Review the file list before uploading. Staging stores everything you upload, so use approved test code without secrets or personal data.
 
-Choose the `.tar.gz` file from Downloads and select **Save codebase**. Keep the upload under 90 MB.
+For a small archive, choose the `.tar.gz` file from Downloads and select **Save codebase**. For an archive near or above 100 MB, or if the playground rejects the size, [upload directly to R2 from your server](/guides/design-core-api#upload-directly-to-r2). The API accepts archives up to 1 GB. Once the API returns `saved`, refresh the playground and select the same customer, codebase and commit.
+
+Saving stores the code. The first job that uses the commit checks the files against the Git tree. If the job fails, [check the failure code](/guides/design-core-api#save-the-codebase-id).
 
 <img src="/images/design-core/codebase.png" alt="Codebase form with Repo, Customer ID, the snapshot command and Save codebase." />
 
