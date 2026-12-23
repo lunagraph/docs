@@ -4,7 +4,7 @@ description: "Try a page prompt in staging and inspect each API request and resp
 hidden: true
 ---
 
-As the workspace owner, [open the API playground in staging](https://staging.lunagraph.com/settings/design-core?playground=true) or follow the steps below.
+Workspace owners and editors can use the playground. [Open it in staging](https://staging.lunagraph.com/settings/design-core?playground=true) or follow the steps below.
 
 ## Find the playground in Settings
 
@@ -19,13 +19,13 @@ As the workspace owner, [open the API playground in staging](https://staging.lun
 
     <img src="/images/design-core/playground.png" alt="Settings with Design Core selected under Design API and the API playground button at the top right." />
 
-    If **Design API** is missing, check that you own the selected workspace. Ask Lunagraph to confirm access for your sign-in email.
+    If **Design API** is missing, check that you're an owner or editor of the selected workspace. Ask Lunagraph to confirm access for your sign-in email.
   </Step>
 </Steps>
 
 ## Create a dashboard key and set a budget
 
-Select **Create dashboard key** once. Lunagraph keeps the key on the server, so you can use the playground without copying a secret.
+The workspace owner does this part once. Select **Create dashboard key**. Lunagraph keeps the key on the server, so you can use the playground without copying a secret.
 
 <img src="/images/design-core/dashboard-key.png" alt="The first playground screen with Create dashboard key below the introduction." />
 
@@ -41,9 +41,9 @@ Return to **Design Core → API playground**. A zero budget blocks builds, pages
 
 If your repo is already saved, open the **Codebase** menu above step 1. Change **Upload a snapshot** to the repo and customer you want, then select a **Commit**. The playground loads the latest available Core for that repo and customer. Skip the upload.
 
-For a new repo, enter `owner/name`. For your own site, keep **Customer ID** set to `self`. Under **Prepare a snapshot**, select **Copy command** and run it in the repo. Review the file list before uploading. Staging stores the full commit, so use approved test code without secrets or personal data.
+For a new repo, enter `owner/name`. For your own site, keep **Customer ID** set to `self`. Under **Prepare a snapshot**, select **Copy command** and run it in the repo. The command leaves out files over 5 MB and lists them. Review the file list before uploading. Staging stores everything you upload, so use approved test code without secrets or personal data.
 
-Choose the `.tar.gz` file from Downloads and select **Save codebase**. Keep the upload under 12 MiB.
+Choose the `.tar.gz` file from Downloads and select **Save codebase**. Keep the upload under 90 MB.
 
 <img src="/images/design-core/codebase.png" alt="Codebase form with Repo, Customer ID, the snapshot command and Save codebase." />
 

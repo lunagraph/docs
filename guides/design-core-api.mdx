@@ -144,7 +144,7 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases" \
 
 Save `codebase_id` from the reply. Use the same `repository` name for the same website every time. We don't open your GitHub.
 
-The upload limit is 12 MB. Repos with git submodules aren't supported yet, and images kept in Git LFS will be missing.
+The upload limit is 90 MB compressed. Unpacked, the repo can be up to 250 MB and 20,000 files. Repos with git submodules aren't supported yet, and images kept in Git LFS will be missing.
 
 <Accordion title="If the reply is a 422">
   The file doesn't match the commit, so we saved nothing. This happens when a `.gitattributes` file changes what git packs. Pack the code this way instead:
@@ -702,7 +702,7 @@ Tone: friendly and direct. Do not mention competitors.'
 
 `ask` accepts plain text only. The saved code and its images also give Lunagraph context.
 
-Save `design_id` from the reply. Allow about 10 minutes for a page. A complex request or a busy queue can take longer.
+Save `design_id` from the reply. Allow about 10 minutes for a page. A complex request or a busy queue can take longer. Lunagraph works on a page for up to 20 minutes. If it reaches its time or cost limit, you still get the patch and screenshots as long as the page opens. In the reply's `checks`, "Claude Code finished within the time and cost limits" is then marked as not passed. [Send a revision](#revise-a-page) to finish the page.
 
 ### Get the page
 
