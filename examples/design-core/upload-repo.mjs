@@ -3,14 +3,19 @@ import { createReadStream, promises as fs } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-export async function uploadRepo(base, headers, file, state = file + ".upload.json", request = fetch) {
+export async function uploadRepo(base, headers, file, state = file + ".upload.json", request = fetch, target) {
   if (new URL(base).protocol !== "https:") throw Error("Use the HTTPS API address.");
   const { size } = await fs.stat(file);
   if (size < 2 || size > 1_000_000_000) throw Error("Expected an archive up to 1 GB.");
   const digest = createHash("sha256");
   for await (const chunk of createReadStream(file)) digest.update(chunk);
   const sha256 = digest.digest("hex");
-  const identity = createHash("sha256").update(JSON.stringify([base, headers, sha256])).digest("hex");
+  const identityFields = [base, headers, sha256];
+  if (target) {
+    if (!target.repository || !target.commit || !target.tree) throw Error("Supply repository, commit and tree.");
+    identityFields.push(target.repository, target.commit, target.tree);
+  }
+  const identity = createHash("sha256").update(JSON.stringify(identityFields)).digest("hex");
   const input = await fs.readFile(state, "utf8").catch(error => {
     if (error.code !== "ENOENT") throw error;
   });
@@ -35,14 +40,21 @@ export async function uploadRepo(base, headers, file, state = file + ".upload.js
   for (let attempt = 0; attempt < 5; attempt++) {
     const response = await send(upload ? url + "/" + upload : url, {
       method: "POST", headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(upload ? {} : { size, sha256 }),
+      body: JSON.stringify(upload ? {} : { ...target, size, sha256 }),
     });
     if (upload && response.status === 404) { upload = undefined; continue; }
     if (!response.ok) throw Error("Upload request failed (" + response.status + ").");
     const reply = await response.json();
     if (reply.size !== size || reply.sha256 !== sha256 || !/^[a-f0-9-]{36}$/.test(reply.upload) || upload && reply.upload !== upload)
       throw Error("Upload identity changed.");
-    if (reply.status === "uploaded") return reply.upload;
+    if (reply.status === "saved" && target) {
+      if (!reply.codebase_id || reply.repository !== target.repository.toLowerCase() ||
+        reply.commit !== target.commit.toLowerCase() || reply.tree !== target.tree.toLowerCase())
+        throw Error("Saved commit differs from the requested commit.");
+      return reply;
+    }
+    if (reply.status === "uploaded" && !target) return reply.upload;
+    if (!Array.isArray(reply.parts) || !reply.parts.length) throw Error("Unexpected upload response.");
     upload = reply.upload;
     const temp = state + "." + crypto.randomUUID();
     await fs.writeFile(temp, JSON.stringify({ upload, identity }), { mode: 0o600, flag: "wx" });
@@ -77,12 +89,15 @@ export async function uploadRepo(base, headers, file, state = file + ".upload.js
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , base, file] = process.argv;
+  const [, , base, file, repository, commit, tree] = process.argv;
+  if (![4, 7].includes(process.argv.length)) throw Error("Usage: upload-repo.mjs BASE FILE REPOSITORY COMMIT TREE");
   const fields = new Headers();
   for (const line of (await fs.readFile(process.env.LETTER_HEADERS, "utf8")).split(/\r?\n/)) {
     const at = line.indexOf(":");
     if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim());
   }
   if (!fields.has("Authorization") || !fields.has("X-Customer-Id")) throw Error("Missing Letter headers.");
-  console.log(await uploadRepo(base, Object.fromEntries(fields), file));
+  const target = process.argv.length === 7 ? { repository, commit, tree } : undefined;
+  const result = await uploadRepo(base, Object.fromEntries(fields), file, undefined, fetch, target);
+  console.log(target ? JSON.stringify(result) : result);
 }
