@@ -18,8 +18,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
 
 | Call | You send | You get back | Paid |
 | --- | --- | --- | --- |
-| [Upload directly to R2](#upload-directly-to-r2) | A full archive in parts, up to 1 GB | An upload ID | Free |
-| [Save the code](#save-the-code) | An upload ID or a small archive, plus the repo, commit and tree | A codebase ID | Free |
+| [Save the code](#save-the-code) | Your repo and Git IDs, then an archive up to 1 GB | A codebase ID and the saved commit | Free |
 | [Send a new commit](#send-a-new-commit) | What changed, after each push | The saved commit | Free |
 | [See what we have](#see-what-we-have) | The codebase ID | Up to 1,000 recent commits | Free |
 
@@ -78,7 +77,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
 
 ### Read the examples
 
-Each example shows the same call in 2 ways. **API call** is what gets sent. **cURL** is a command you can paste into a terminal. **Reply** is what comes back. Some replies are shortened here.
+Use the Node.js helper to upload a repo. For other requests, **API call** shows what your server sends, **cURL** gives you a terminal command and **Reply** shows the result. Some replies are shortened.
 
 The IDs in the examples are made up. Swap in the ones from your own replies:
 
@@ -95,16 +94,22 @@ The IDs in the examples are made up. Swap in the ones from your own replies:
 
 ### Save the code
 
-`POST /v1/codebases`
+Upload the repo once for each website. The helper makes **two POST requests** to Lunagraph. It sends the files directly to Cloudflare R2 between those requests.
 
-Do this once for each website. For a large repo, [upload directly to R2](#upload-directly-to-r2). For a small repo, you can [send one request](#send-a-small-archive) if the whole request fits under 100 MB, including form fields. Both methods return the same `codebase_id`.
+| Step | Request | What happens |
+| --- | --- | --- |
+| Start | `POST /v1/codebases/uploads` | You send the repo name, Git commit, tree, archive size and checksum. You get an upload ID and signed URLs. |
+| Transfer | `PUT` to each signed URL | R2 receives the archive in parts. |
+| Finish | `POST /v1/codebases/uploads/{upload}` | Lunagraph checks the parts and saves the commit. You get `status: "saved"` and a `codebase_id`. |
+
+If any parts are missing, **finish** returns fresh URLs for those parts. The helper sends only the missing parts and calls finish again. Once you get `saved`, you can [build a Core](#build-a-core).
 
 #### Prepare the archive
 
 Run these commands in Bash from the root of your repo. They pack only committed files. The temporary copy keeps Git's export rules from changing the files in the archive. If you need to [leave out private files](#leave-out-private-files), follow the steps below before uploading.
 
 ```bash wrap
-set -o pipefail
+set -euo pipefail
 umask 077
 BASE=https://staging-core-api.lunagraph.com
 REPOSITORY=acme/website
@@ -126,37 +131,31 @@ Replace `acme/website` with your `owner/name`. Review the file list before you u
 
 #### Upload directly to R2
 
-Use this for archives near or above 100 MB, or whenever you want to resume an interrupted upload. Your server sends the bytes straight to storage in parts. Core builds, updates and design runs still use the saved commit.
-
-[Download the Node.js helper](https://raw.githubusercontent.com/lunagraph/docs/ad05c1871aa6327232e366eb52f252b659d67609/examples/design-core/upload-repo.mjs) or use the command below. You need Node.js 22 or later. Save the two [request headers](#before-you-start) in a private file outside the repo, one per line. Set `LETTER_HEADERS` to its absolute path. Use the same customer ID throughout.
+[Download the Node.js helper](https://raw.githubusercontent.com/lunagraph/docs/9abe34cc96068cd9ad92c5c84fbbb4e26d98aaa6/examples/design-core/upload-repo.mjs) or use the command below. You need Node.js 22 or later. Save the two [request headers](#before-you-start) in a private file outside the repo, one per line. Set `LETTER_HEADERS` to its absolute path. Use the same customer ID throughout.
 
 ```bash wrap
 export LETTER_HEADERS=/absolute/path/to/private-headers.txt
-curl -fsSL 'https://raw.githubusercontent.com/lunagraph/docs/ad05c1871aa6327232e366eb52f252b659d67609/examples/design-core/upload-repo.mjs' \
+curl -fsSL 'https://raw.githubusercontent.com/lunagraph/docs/9abe34cc96068cd9ad92c5c84fbbb4e26d98aaa6/examples/design-core/upload-repo.mjs' \
   -o "$OUT/upload-repo.mjs"
-echo "1b37a073d0bd9bec8d0ba8e649f2b77dd43a45b698c24e9a163daf3f3c831e01  $OUT/upload-repo.mjs" | shasum -a 256 -c -
+echo "4b0fbd3f8951034a89d8be73ccd3350a7345622ea1a764b13bc6fc35ef9858f8  $OUT/upload-repo.mjs" | shasum -a 256 -c -
 ```
 
-Check that the download reports `OK` before you run it. Run this block to upload the archive and save the commit. The helper prints an upload ID. The final request sends that ID in `upload`. Omit `snapshot` when you use `upload`.
+Once the checksum reports `OK`, run this command to upload and save the commit.
 
 ```bash wrap
-UPLOAD=$(node "$OUT/upload-repo.mjs" "$BASE" "$OUT/site.tar.gz") &&
-test -n "$UPLOAD" &&
-curl --fail-with-body -sS "$BASE/v1/codebases" \
-  -H "@$LETTER_HEADERS" \
-  --form-string "repository=$REPOSITORY" \
-  --form-string "commit=$COMMIT" \
-  --form-string "tree=$TREE" \
-  --form-string "upload=$UPLOAD"
+node "$OUT/upload-repo.mjs" "$BASE" "$OUT/site.tar.gz" "$REPOSITORY" "$COMMIT" "$TREE"
 ```
 
-The helper uploads up to four parts at once and retries interrupted requests. To resume, rerun the last block with the same archive and headers. Keep `site.tar.gz.upload.json` beside the archive. If the final save times out, retry just the curl command with the same upload ID. Repeating the save for the same commit and tree returns the same codebase ID.
+**If the upload stops**, keep the archive and the `site.tar.gz.upload.json` file beside it. Rerun the same command with the same headers. If you lost the final reply, the helper retrieves the same codebase ID.
 
 <Accordion title="Implement multipart uploads in your own client">
   1. Send `POST /v1/codebases/uploads` with both Lunagraph headers and `Content-Type: application/json`. Set `size` to the compressed byte count and `sha256` to the lowercase SHA-256 digest of those same bytes.
 
      ```json Request wrap
      {
+       "repository": "acme/website",
+       "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+       "tree": "0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e",
        "size": 105000000,
        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
      }
@@ -165,36 +164,8 @@ The helper uploads up to four parts at once and retries interrupted requests. To
   2. Save the `upload` ID. The response includes `expires_at` and `parts`. Each part has a `number`, a zero-based byte `offset`, a `size` in bytes and a signed `url`. Parts are 32 MiB except for the last one, which can be smaller.
   3. Send a raw `PUT` to each signed URL with exactly `size` bytes starting at `offset`. Set `Content-Length` to the part size. **Never send your Lunagraph headers to R2.** Keep signed URLs private.
   4. Send `POST /v1/codebases/uploads/{upload}` with both Lunagraph headers and an empty JSON object, `{}`. If the response lists missing parts, upload just those and repeat this call. Signed URLs last up to an hour. This call also refreshes them. If the 23-hour session expires, start a new upload.
-  5. When `status` is `uploaded`, send the ID to `POST /v1/codebases` as shown above. For an [existing codebase](#send-a-new-commit), send it to the commits endpoint. The commit is available once that call returns `saved`.
+  5. When the response contains `status: "saved"`, keep the returned `codebase_id` and `commit`. If the response times out, repeat step 4 with the same upload ID.
 </Accordion>
-
-#### Send a small archive
-
-If the whole form fits under 100 MB, you can attach the archive as `snapshot`. If you already saved the commit using the helper, [skip to the reply](#save-the-codebase-id).
-
-<CodeGroup>
-```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/codebases
-Authorization: Bearer dc_your_key
-X-Customer-Id: acme
-Content-Type: multipart/form-data
-
-repository: acme/website
-commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
-tree: 0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e
-snapshot: (the site.tar.gz file)
-```
-
-```bash cURL wrap
-curl --fail-with-body -sS "$BASE/v1/codebases" \
-  -H "Authorization: Bearer dc_your_key" \
-  -H "X-Customer-Id: acme" \
-  --form-string "repository=$REPOSITORY" \
-  --form-string "commit=$COMMIT" \
-  --form-string "tree=$TREE" \
-  -F "snapshot=@$OUT/site.tar.gz;type=application/gzip"
-```
-</CodeGroup>
 
 #### Save the codebase ID
 
@@ -302,18 +273,7 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-
 
 #### Send a full archive for a new commit
 
-[Prepare the new archive](#prepare-the-archive), then [download the helper](#upload-directly-to-r2) into the new `$OUT` directory and set `LETTER_HEADERS` for the same customer. Use the existing codebase ID. This request takes `commit`, `tree` and either `upload` or `snapshot`. Omit `from` and `patch`.
-
-```bash wrap
-CODEBASE=77777777-7777-7777-8777-777777777777
-UPLOAD=$(node "$OUT/upload-repo.mjs" "$BASE" "$OUT/site.tar.gz") &&
-test -n "$UPLOAD" &&
-curl --fail-with-body -sS "$BASE/v1/codebases/$CODEBASE/commits" \
-  -H "@$LETTER_HEADERS" \
-  --form-string "commit=$COMMIT" \
-  --form-string "tree=$TREE" \
-  --form-string "upload=$UPLOAD"
-```
+[Prepare the new archive](#prepare-the-archive) at the new commit. [Run the upload helper](#upload-directly-to-r2) with the same repo name and customer ID. The helper saves the new commit under the existing codebase ID.
 
 <Note>
   For your customers' websites, send these from your own server. When a customer pushes, your server gets the change and calls us with your key. The customer never sees the key.
@@ -352,7 +312,7 @@ curl "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-877
 
 Core builds and design runs work on a commit we already have. So your server always does this in order:
 
-1. Send the commit and wait for `saved`. An `uploaded` reply alone means the file transfer finished.
+1. Send the commit and wait for `status: "saved"`.
 2. Start the Core build or design run.
 
 If you're not sure we have the commit, send it again. It's free and safe to repeat.
@@ -894,3 +854,46 @@ git apply page.patch
 ```
 
 Review the code and the words before you publish. Lunagraph never writes to the customer's repo, and we don't add the patch to the saved code. If the customer merges it, it reaches us with their next push.
+
+## Legacy uploads
+
+Use this section only if your integration already saves an upload in a separate request or sends an archive through the API. For new integrations, follow [Save the code](#save-the-code).
+
+### Save an upload ID
+
+If you started with just `size` and `sha256`, the finish request returns `uploaded`. The archive has arrived, but you still need to associate it with a Git commit. Send a multipart form with the same customer and key.
+
+| When | Request | Fields |
+| --- | --- | --- |
+| First commit | `POST /v1/codebases` | `repository`, `commit`, `tree`, `upload` |
+| Later commit | `POST /v1/codebases/{codebase_id}/commits` | `commit`, `tree`, `upload` |
+
+Wait for `saved` before you start a job. If you already received `saved` from finish, skip this request.
+
+### Send a small archive
+
+If the entire form fits under 100 MB, older clients can send the file in `snapshot` in place of `upload`. Send only one of these fields.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/codebases
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Content-Type: multipart/form-data
+
+repository: acme/website
+commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+tree: 0f1e2d3c4b5a0f1e2d3c4b5a0f1e2d3c4b5a0f1e
+snapshot: (the site.tar.gz file)
+```
+
+```bash cURL wrap
+curl --fail-with-body -sS "$BASE/v1/codebases" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  --form-string "repository=$REPOSITORY" \
+  --form-string "commit=$COMMIT" \
+  --form-string "tree=$TREE" \
+  -F "snapshot=@$OUT/site.tar.gz;type=application/gzip"
+```
+</CodeGroup>
