@@ -31,6 +31,7 @@ Core builds and design runs use the saved code, so you never send it with them. 
 | [Get the catalog](#get-the-catalog) | The run ID | Colors, fonts, sections and pictures | Free |
 | [Update](#update-a-core) | A newer commit | A new version of the Core | Yes, if something changed |
 | [Edit](#edit-a-core) | Rules or items to add, fix or remove | A new version of the Core | Free |
+| [Add missing images](#add-missing-images) | The newest version | A new version of the Core with more images | Yes, for the site visit |
 | [List the versions](#list-the-versions) | The Core ID | Every version of the Core | Free |
 
 ### Design run calls
@@ -131,13 +132,13 @@ Replace `acme/website` with your `owner/name`. Review the file list before you u
 
 #### Upload directly to R2
 
-[Download the Node.js helper](https://raw.githubusercontent.com/lunagraph/docs/9abe34cc96068cd9ad92c5c84fbbb4e26d98aaa6/examples/design-core/upload-repo.mjs) or use the command below. You need Node.js 22 or later. Save the two [request headers](#before-you-start) in a private file outside the repo, one per line. Set `LETTER_HEADERS` to its absolute path. Use the same customer ID throughout.
+[Download the Node.js helper](https://raw.githubusercontent.com/lunagraph/docs/e157122613586317c836b4476b00f8bdaccc290d/examples/design-core/upload-repo.mjs) or use the command below. You need Node.js 22 or later. Save the two [request headers](#before-you-start) in a private file outside the repo, one per line. Set `LUNAGRAPH_HEADERS` to its absolute path. Use the same customer ID throughout.
 
 ```bash wrap
-export LETTER_HEADERS=/absolute/path/to/private-headers.txt
-curl -fsSL 'https://raw.githubusercontent.com/lunagraph/docs/9abe34cc96068cd9ad92c5c84fbbb4e26d98aaa6/examples/design-core/upload-repo.mjs' \
+export LUNAGRAPH_HEADERS=/absolute/path/to/private-headers.txt
+curl -fsSL 'https://raw.githubusercontent.com/lunagraph/docs/e157122613586317c836b4476b00f8bdaccc290d/examples/design-core/upload-repo.mjs' \
   -o "$OUT/upload-repo.mjs"
-echo "4b0fbd3f8951034a89d8be73ccd3350a7345622ea1a764b13bc6fc35ef9858f8  $OUT/upload-repo.mjs" | shasum -a 256 -c -
+echo "1465b71b5589ff9c71be835684543ac053bb41b310591ab6cdae99e9a7738936  $OUT/upload-repo.mjs" | shasum -a 256 -c -
 ```
 
 Once the checksum reports `OK`, run this command to upload and save the commit.
@@ -627,6 +628,65 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-22
 </CodeGroup>
 
 `kind` is `component`, `section` or `template`. Pictures must be PNGs, up to 1800 × 2200 pixels and 1 MB each, with up to 12 in one request.
+
+### Add missing images
+
+`POST /v1/design-cores/{design_core_id}/images`
+
+**Most Cores never need this.** When you build a Core, or update it after the design changes, we save the site's images for you. Use this call when new pages show blank images, or when the Core was built before we saved images.
+
+We visit the site again and add only the images the Core doesn't have. Items, rules and your edits stay the same.
+
+<CodeGroup>
+```http API call wrap
+POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images
+Authorization: Bearer dc_your_key
+X-Customer-Id: acme
+Idempotency-Key: acme-images-1
+Content-Type: application/json
+
+{
+  "based_on": "33333333-3333-7333-8333-333333333333"
+}
+```
+
+```bash cURL wrap
+curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images" \
+  -H "Authorization: Bearer dc_your_key" \
+  -H "X-Customer-Id: acme" \
+  -H "Idempotency-Key: acme-images-1" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "based_on": "33333333-3333-7333-8333-333333333333"
+}'
+```
+</CodeGroup>
+
+```json Reply wrap
+{
+  "run_id": "99999999-9999-7999-8999-999999999999",
+  "design_core_id": "22222222-2222-7222-8222-222222222222",
+  "status": "queued",
+  "poll": "/v1/design-cores/99999999-9999-7999-8999-999999999999",
+  "made_by": "images",
+  "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+}
+```
+
+`based_on` is the newest version of the Core. Allow about 10 minutes, and [check the run](#check-if-the-core-is-ready) with the new `run_id`. Stop when `status` is `ready`, `unchanged` or `failed`:
+
+| `status` | What it means |
+| --- | --- |
+| `ready` | The images are in a new `version`. Use it from now on. |
+| `unchanged` | We found no new images, so there's no new version. Keep using the one you have. |
+| `unchanged` with `"reason": "images_full"` | We found new images, but none fit in the space left. |
+| `failed` | Something went wrong. To try again, use a new `Idempotency-Key`. |
+
+- Pages you already made don't change. [Start a new design run](#start-a-design-run) to see the images.
+- The visit uses your workspace budget, even if it finds nothing new. It costs much less than a build because Claude doesn't run.
+- A Core holds up to 512 images, 4 MB each and 16 MB in total. We skip SVG files and images the site marks as private.
+- A big site can need more than one run. Each run starts with pages the earlier ones didn't reach.
+- If the Core has no `site_url`, we run its commit instead of visiting the live website. [Save that commit](#save-the-code) first, or the call returns `409`.
 
 ### List the versions
 
