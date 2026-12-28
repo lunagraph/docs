@@ -92,11 +92,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [, , base, file, repository, commit, tree] = process.argv;
   if (![4, 7].includes(process.argv.length)) throw Error("Usage: upload-repo.mjs BASE FILE REPOSITORY COMMIT TREE");
   const fields = new Headers();
-  for (const line of (await fs.readFile(process.env.LETTER_HEADERS, "utf8")).split(/\r?\n/)) {
+  for (const line of (await fs.readFile(process.env.LUNAGRAPH_HEADERS, "utf8")).split(/\r?\n/)) {
     const at = line.indexOf(":");
     if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim());
   }
-  if (!fields.has("Authorization") || !fields.has("X-Customer-Id")) throw Error("Missing Letter headers.");
+  if (!fields.has("Authorization") || !fields.has("X-Customer-Id")) throw Error("Missing Authorization or X-Customer-Id header.");
   const target = process.argv.length === 7 ? { repository, commit, tree } : undefined;
   const result = await uploadRepo(base, Object.fromEntries(fields), file, undefined, fetch, target);
   console.log(target ? JSON.stringify(result) : result);
