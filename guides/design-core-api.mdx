@@ -4,7 +4,7 @@ description: "Send a website and its code. Get back pages that match the brand."
 hidden: true
 ---
 
-<span id="open-the-api-playground">To try a prompt in your browser, follow the [API playground guide](/guides/api-playground).</span>
+<span id="open-the-api-playground">The examples below use **production** at `https://core-api.lunagraph.com`. To try a prompt in staging, use the [API playground](/guides/api-playground).</span>
 
 The API has three parts.
 
@@ -12,7 +12,7 @@ The API has three parts.
 - A **Design Core** is a saved picture of a brand: its colors, fonts, sections, components and rules. Build it once for each website, and update it when the design changes.
 - A **design run** uses the Core to make a new page or change an existing one. You can [start several at once](#run-pages-at-the-same-time).
 
-Core builds and design runs use the saved code, so you never send it with them. You only name the commit, which is git's ID for one exact version of the code.
+Core builds and design runs use the saved code, so you never send it with them. You only name the commit, which is Git's ID for one exact version of the code.
 
 ### Codebase calls
 
@@ -43,19 +43,19 @@ Core builds and design runs use the saved code, so you never send it with them. 
 | [Revise a page](#revise-a-page) | A ready design ID and your feedback | A new design ID | Yes |
 
 <Note>
-  This API is in staging. Replies can gain new fields, so ignore any you don't know.
+  **Moving from staging?** Create a production key and set a monthly budget. Upload the approved repository again, build a new Core and save the new IDs. Staging keys, uploads and IDs only work in staging.
 </Note>
 
 ## Before you start
 
 <Steps>
   <Step title="Create an API key">
-    As the workspace owner, open **Settings → Design API → [API keys](https://staging.lunagraph.com/settings/api-keys)**. Select **New key**, then **Create key**. Select **Copy** and store the key on your server before you select **Done**. You can only see the secret once.
+    As the workspace owner, open **Settings → Design API → [API keys](https://app.lunagraph.com/settings/api-keys)**. Select **New key**, then **Create key**. Select **Copy** and store the key on your server before you select **Done**. You can only see the secret once.
 
-    The playground's dashboard key stays on Lunagraph's server. Create a separate key here for calls from your own server.
+    If you don't see **Design API**, check that you selected the right workspace and ask Lunagraph to confirm access. The playground is available only in staging.
   </Step>
   <Step title="Set a monthly budget">
-    The budget starts at **$0**. On the same page, go to **Workspace limits → Monthly budget**, enter a dollar amount and select **Save**. The workspace owner can raise the limit up to **$100 per month** on staging.
+    The budget starts at **$0**. On the same page, go to **Workspace limits → Monthly budget**, enter a dollar amount and select **Save**. The default limit for a budget you can set yourself is **$100 per month**. Contact Lunagraph if you need a higher limit.
 
     All keys and customers in the workspace share this spending limit. Saving it doesn't charge you. At $0 you can save code and read results, but paid builds, updates, pages and revisions can't start.
   </Step>
@@ -71,14 +71,14 @@ Core builds and design runs use the saved code, so you never send it with them. 
     - **`X-Customer-Id`** says which customer the call is for. Make up a short name for each one, such as `acme`, and use it every time. Use only letters, digits, hyphens and underscores. A call for `acme` can only see Acme's Cores and pages.
 
     <Warning>
-      Keep the key secret, like a password, and only on your own server. It works for all your customers, so anyone who has it can use every customer's saved code and spend your budget. Never put it in a customer's repo, a website's code or git.
+      Keep the key secret, like a password, and only on your own server. It works for all your customers, so anyone who has it can use every customer's saved code and spend your budget. Never put it in a customer's repo, a website's code or Git.
     </Warning>
   </Step>
 </Steps>
 
 ### Read the examples
 
-Use the Node.js helper to upload a repo. For other requests, **API call** shows what your server sends, **cURL** gives you a terminal command and **Reply** shows the result. Some replies are shortened.
+Ignore any new response fields you don't recognize. Use the Node.js helper to upload a repo. For other requests, **API call** shows what your server sends, **cURL** gives you a terminal command and **Reply** shows the result. Some replies are shortened.
 
 The IDs in the examples are made up. Swap in the ones from your own replies:
 
@@ -112,7 +112,7 @@ Run these commands in Bash from the root of your repo. They pack only committed 
 ```bash wrap
 set -euo pipefail
 umask 077
-BASE=https://staging-core-api.lunagraph.com
+BASE=https://core-api.lunagraph.com
 REPOSITORY=acme/website
 OUT=$(mktemp -d)
 OUT=$(cd "$OUT" && pwd -P)
@@ -128,7 +128,7 @@ Replace `acme/website` with your `owner/name`. Review the file list before you u
 
 - The compressed archive and the unpacked tar can each be up to **1 GB** (1,000,000,000 bytes), including tar headers. The tree can have up to **100,000 files**.
 - Git submodules aren't supported. Git LFS files stay as pointers. The agent skips files over 12 MB.
-- Keep secrets and personal data out of the archive. Lunagraph stores the code until you request deletion.
+- Upload only approved code. Exclude secrets and personal data. Lunagraph runs the code in Boat and sends selected code and screenshots to Anthropic. Lunagraph stores the code until you request deletion.
 
 #### Upload directly to R2
 
@@ -228,7 +228,7 @@ git rev-parse "NEW_COMMIT^{tree}"
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits
+POST https://core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Content-Type: multipart/form-data
@@ -240,7 +240,7 @@ patch: (the commit.patch file)
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits" \
+curl -X POST "https://core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777/commits" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -F from=a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2 \
@@ -286,13 +286,13 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777
+GET https://core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777" \
+curl "https://core-api.lunagraph.com/v1/codebases/77777777-7777-7777-8777-777777777777" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme"
 ```
@@ -329,7 +329,7 @@ If a run names a commit we don't have, the reply is a 409. Nothing starts and yo
 
 ### Run pages at the same time
 
-You can submit several design runs for one website or many. Your workspace limit counts queued and running jobs together. When workers are busy, a run stays `queued` until a slot opens. Poll every 10 seconds using the returned `poll` path. A page can also run while its Core is updating. It uses the version that was newest when you asked for the page.
+You can submit several design runs for one website or many. Your workspace limit counts queued and running jobs together. When workers are busy, a run stays `queued` until a slot opens. Poll every 10 seconds using the returned `poll` path. A page can also run while its Core is updating. If you omit `version`, the page uses the latest ready version when you submit the request.
 
 Only Core builds and updates run one at a time for each website.
 
@@ -337,7 +337,7 @@ Only Core builds and updates run one at a time for each website.
 | --- | --- | --- |
 | 409, "This Core is already being built or updated." | You sent a second build or update for the same website | Wait until the first is `ready` or `failed`, then send the request again |
 | 429, "The workspace has reached its job limit." | Your workspace has reached its limit for queued and running jobs | Wait until one finishes, then send the request again |
-| 402 | The run could exceed the remaining budget | Check usage and pending costs under **API keys**. The owner can raise **Monthly budget** up to $100 on staging. Otherwise, wait for pending costs to settle or for the next monthly reset. |
+| 402 | The run could exceed the remaining budget | Check usage and pending costs under **API keys**. The owner can raise **Monthly budget** up to the workspace limit. Otherwise, wait for pending costs to settle or for the next monthly reset. |
 
 None of these start anything or cost anything.
 
@@ -351,7 +351,7 @@ None of these start anything or cost anything.
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores
+POST https://core-api.lunagraph.com/v1/design-cores
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-build-1
@@ -365,7 +365,7 @@ Content-Type: application/json
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-build-1" \
@@ -396,7 +396,7 @@ curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores" \
 | `commit` | Which version of the code to use |
 | `site_url` | The live website. We take the pictures from here. |
 
-Save `run_id` and `design_core_id` from the reply. Allow about 10 minutes for a Core build. Queue time and the size of the site can affect the wait.
+Save `run_id` and `design_core_id` from the reply. Open [Design Core](https://app.lunagraph.com/settings/design-core) to review runs. A build can take more than 20 minutes, depending on the site and queue.
 
 ### Check if the Core is ready
 
@@ -406,13 +406,13 @@ Call this every 10 seconds until `status` is `ready` or `failed`.
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111
+GET https://core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111" \
+curl "https://core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme"
 ```
@@ -445,13 +445,13 @@ The catalog lists everything in the Core.
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog
+GET https://core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog" \
+curl "https://core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-8111-111111111111/catalog" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme"
 ```
@@ -490,7 +490,7 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/11111111-1111-7111-
 | `patterns` | Layouts the site repeats |
 | `guidance` | Rules for the brand, in plain sentences |
 
-You don't have to send any of this back. Every design run uses the newest version of the Core.
+You don't have to send any of this back. By default, a design run uses the latest ready version when you submit it. Send `version` to use a specific version.
 
 ### Update a Core
 
@@ -500,7 +500,7 @@ Use this when the website's design changes, such as new colors or a new section.
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-update-1
@@ -513,7 +513,7 @@ Content-Type: application/json
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/updates" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-update-1" \
@@ -553,7 +553,7 @@ This example adds one rule:
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Content-Type: application/json
@@ -567,7 +567,7 @@ Content-Type: application/json
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Content-Type: application/json" \
@@ -599,7 +599,7 @@ You need a picture to add an item or replace its `preview`. Send the changes in 
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Content-Type: multipart/form-data
@@ -614,7 +614,7 @@ navbar: (the navbar.png file)
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/edits" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   --form-string 'edits={
@@ -639,7 +639,7 @@ We visit the site again and add only the images the Core doesn't have. Items, ru
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-images-1
@@ -651,7 +651,7 @@ Content-Type: application/json
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/images" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-images-1" \
@@ -696,13 +696,13 @@ Every version of a Core, newest first.
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions
+GET https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions" \
+curl "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/versions" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme"
 ```
@@ -728,7 +728,7 @@ You need a Core that is `ready` and a [saved commit](#send-the-commit-first). In
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-pricing-1
@@ -756,7 +756,7 @@ Tone: friendly and direct. Do not mention competitors.
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-pricing-1" \
@@ -795,6 +795,7 @@ Tone: friendly and direct. Do not mention competitors.'
 | You send | What it is |
 | --- | --- |
 | `commit` | Which version of the code to work on. The patch fits exactly this commit. |
+| `version` | Optional. The Core version to use. Choose item IDs from this version. |
 | `route` | The address of the page on the website, new or existing |
 | `ask` | The full brief, as plain text of up to 12,000 characters |
 | `use` | Optional. Up to 8 item IDs from the catalog to use as examples, such as `[3,7]`. If you leave it out, Lunagraph picks. |
@@ -811,13 +812,13 @@ Call this every 10 seconds until `status` is `ready` or `failed`.
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444
+GET https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444" \
+curl "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme"
 ```
@@ -836,21 +837,21 @@ curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-
 
 | Field | File |
 | --- | --- |
-| `patch` | The code for the page, as a git patch |
+| `patch` | The code for the page, as a Git patch |
 | `preview` | Full-page desktop screenshot |
 | `mobile` | Full-page phone screenshot |
 
-To download a file, put `https://staging-core-api.lunagraph.com` in front of its path and send the same headers. This gets the patch:
+To download a file, put `https://core-api.lunagraph.com` in front of its path and send the same headers. This gets the patch:
 
 <CodeGroup>
 ```http API call wrap
-GET https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch
+GET https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 ```
 
 ```bash cURL wrap
-curl "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch" \
+curl "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/patch" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -o page.patch
@@ -867,7 +868,7 @@ Wait for the page to be `ready`. Append `/revisions` to its `poll` path and send
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions
+POST https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Idempotency-Key: acme-pricing-revision-1
@@ -879,7 +880,7 @@ Content-Type: application/json
 ```
 
 ```bash cURL wrap
-curl -X POST "https://staging-core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions" \
+curl -X POST "https://core-api.lunagraph.com/v1/design-cores/22222222-2222-7222-8222-222222222222/designs/44444444-4444-7444-8444-444444444444/revisions" \
   -H "Authorization: Bearer dc_your_key" \
   -H "X-Customer-Id: acme" \
   -H "Idempotency-Key: acme-pricing-revision-1" \
@@ -913,7 +914,7 @@ git apply --check page.patch
 git apply page.patch
 ```
 
-Review the code and the words before you publish. Lunagraph never writes to the customer's repo, and we don't add the patch to the saved code. If the customer merges it, it reaches us with their next push.
+Review the code and the words before you publish. Lunagraph never writes to the customer's repo, and we don't add the patch to the saved code. After the customer merges it, [send the new commit](#send-a-new-commit) from an approved branch.
 
 ## Legacy uploads
 
@@ -936,7 +937,7 @@ If the entire form fits under 100 MB, older clients can send the file in `snapsh
 
 <CodeGroup>
 ```http API call wrap
-POST https://staging-core-api.lunagraph.com/v1/codebases
+POST https://core-api.lunagraph.com/v1/codebases
 Authorization: Bearer dc_your_key
 X-Customer-Id: acme
 Content-Type: multipart/form-data
